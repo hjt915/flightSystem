@@ -1,0 +1,56 @@
+server:
+  port: 8080
+
+spring:
+  main:
+    web-application-type: reactive
+  application:
+    name: gateway-server
+  cloud:
+    gateway:
+      discovery:
+        locator:
+          # 开启从注册中心动态创建路由的功能
+          enabled: true
+          # 使用小写服务名
+          lower-case-service-id: true
+      # 路由配置
+      routes:
+        # 航班服务路由
+        - id: flight-service
+          uri: lb://flight-service
+          predicates:
+            - Path=/api/flight/**
+          filters:
+            - StripPrefix=2
+
+        # 价格服务路由
+        - id: price-service
+          uri: lb://price-service
+          predicates:
+            - Path=/api/price/**
+          filters:
+            - StripPrefix=2
+
+        # 订单服务路由
+        - id: order-service
+          uri: lb://order-service
+          predicates:
+            - Path=/api/order/**
+          filters:
+            - StripPrefix=2
+
+# Eureka客户端配置
+eureka:
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+  instance:
+    prefer-ip-address: true
+    instance-id: ${spring.application.name}:${server.port}
+
+# 日志配置
+logging:
+  level:
+    org.springframework.cloud.gateway: INFO
+    reactor.netty: INFO
