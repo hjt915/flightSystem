@@ -81,8 +81,8 @@ public interface FlightMapper extends BaseMapper<Flight> {
      * @param flightId 航班ID
      * @return 影响行数
      */
-    @Update("UPDATE flight SET economy_locked = economy_locked + 1, update_time = NOW() " +
-            "WHERE id = #{flightId} AND (economy_remain - economy_locked) > 0")
+    @Update("UPDATE flight SET economy_locked = IFNULL(economy_locked, 0) + 1, update_time = NOW() " +
+            "WHERE id = #{flightId} AND (economy_remain - IFNULL(economy_locked, 0)) > 0")
     int lockEconomySeat(@Param("flightId") Long flightId);
 
     /**
@@ -91,8 +91,8 @@ public interface FlightMapper extends BaseMapper<Flight> {
      * @param flightId 航班ID
      * @return 影响行数
      */
-    @Update("UPDATE flight SET business_locked = business_locked + 1, update_time = NOW() " +
-            "WHERE id = #{flightId} AND (business_remain - business_locked) > 0")
+    @Update("UPDATE flight SET business_locked = IFNULL(business_locked, 0) + 1, update_time = NOW() " +
+            "WHERE id = #{flightId} AND (business_remain - IFNULL(business_locked, 0)) > 0")
     int lockBusinessSeat(@Param("flightId") Long flightId);
 
     /**
@@ -101,8 +101,8 @@ public interface FlightMapper extends BaseMapper<Flight> {
      * @param flightId 航班ID
      * @return 影响行数
      */
-    @Update("UPDATE flight SET first_locked = first_locked + 1, update_time = NOW() " +
-            "WHERE id = #{flightId} AND (first_remain - first_locked) > 0")
+    @Update("UPDATE flight SET first_locked = IFNULL(first_locked, 0) + 1, update_time = NOW() " +
+            "WHERE id = #{flightId} AND (first_remain - IFNULL(first_locked, 0)) > 0")
     int lockFirstSeat(@Param("flightId") Long flightId);
 
     /**
@@ -111,8 +111,8 @@ public interface FlightMapper extends BaseMapper<Flight> {
      * @param flightId 航班ID
      * @return 影响行数
      */
-    @Update("UPDATE flight SET economy_locked = economy_locked - 1, update_time = NOW() " +
-            "WHERE id = #{flightId} AND economy_locked > 0")
+    @Update("UPDATE flight SET economy_locked = IFNULL(economy_locked, 0) - 1, update_time = NOW() " +
+            "WHERE id = #{flightId} AND IFNULL(economy_locked, 0) > 0")
     int unlockEconomySeat(@Param("flightId") Long flightId);
 
     /**
@@ -121,8 +121,8 @@ public interface FlightMapper extends BaseMapper<Flight> {
      * @param flightId 航班ID
      * @return 影响行数
      */
-    @Update("UPDATE flight SET business_locked = business_locked - 1, update_time = NOW() " +
-            "WHERE id = #{flightId} AND business_locked > 0")
+    @Update("UPDATE flight SET business_locked = IFNULL(business_locked, 0) - 1, update_time = NOW() " +
+            "WHERE id = #{flightId} AND IFNULL(business_locked, 0) > 0")
     int unlockBusinessSeat(@Param("flightId") Long flightId);
 
     /**
@@ -131,7 +131,7 @@ public interface FlightMapper extends BaseMapper<Flight> {
      * @param flightId 航班ID
      * @return 影响行数
      */
-    @Update("UPDATE flight SET first_locked = first_locked - 1, update_time = NOW() " +
-            "WHERE id = #{flightId} AND first_locked > 0")
+    @Update("UPDATE flight SET first_locked = IFNULL(first_locked, 0) - 1, update_time = NOW() " +
+            "WHERE id = #{flightId} AND IFNULL(first_locked, 0) > 0")
     int unlockFirstSeat(@Param("flightId") Long flightId);
 }

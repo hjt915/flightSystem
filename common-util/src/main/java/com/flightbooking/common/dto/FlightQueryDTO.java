@@ -18,8 +18,14 @@ public class FlightQueryDTO implements Serializable {
 
     private static final long serialVersionUID = 1L;
 
+    @Schema(description = "出发省份")
+    private String departureProvince;
+
     @Schema(description = "出发城市")
     private String departureCity;
+
+    @Schema(description = "到达省份")
+    private String arrivalProvince;
 
     @Schema(description = "到达城市")
     private String arrivalCity;

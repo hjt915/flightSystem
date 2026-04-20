@@ -10,6 +10,24 @@ spring:
     url: jdbc:mysql://localhost:3306/flight_booking?useUnicode=true&characterEncoding=utf-8&useSSL=false&serverTimezone=Asia/Shanghai
     username: root
     password: root
+  # Redis配置
+  redis:
+    host: localhost
+    port: 6379
+    password:
+    database: 0
+    timeout: 5000
+    lettuce:
+      pool:
+        max-active: 20
+        max-idle: 10
+        min-idle: 5
+        max-wait: 3000
+  # Seata配置
+  cloud:
+    alibaba:
+      seata:
+        tx-service-group: flight_booking_tx_group
 
 # MyBatis-Plus配置
 mybatis-plus:
@@ -42,3 +60,37 @@ feign:
       default:
         connectTimeout: 5000
         readTimeout: 5000
+
+# Seata配置
+seata:
+  enabled: false
+  application-id: ${spring.application.name}
+  tx-service-group: flight_booking_tx_group
+  service:
+    vgroup-mapping:
+      flight_booking_tx_group: default
+    grouplist:
+      default: 127.0.0.1:8091
+  config:
+    type: file
+  registry:
+    type: file
+  client:
+    rm:
+      async-commit-buffer-limit: 1000
+      report-retry-count: 5
+      table-meta-check-enable: false
+      report-success-enable: false
+      lock:
+        retry-interval: 10
+        retry-times: 30
+        retry-policy-branch-rollback-on-conflict: true
+    tm:
+      commit-retry-count: 3
+      rollback-retry-count: 3
+    undo:
+      data-validation: true
+      log-serialization: jackson
+      log-table: undo_log
+    log:
+      exceptionRate: 100

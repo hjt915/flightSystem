@@ -59,6 +59,26 @@ public class OrderController {
     }
 
     /**
+     * 根据用户ID分页查询订单
+     *
+     * @param userId  用户ID
+     * @param status  订单状态
+     * @param current 当前页
+     * @param size    每页大小
+     * @return 分页结果
+     */
+    @GetMapping("/user/{userId}")
+    @ApiOperation("根据用户ID查询订单")
+    public Result<PageResult<OrderVO>> queryOrderByUserId(
+            @ApiParam("用户ID") @PathVariable Long userId,
+            @ApiParam("订单状态") @RequestParam(required = false) Integer status,
+            @ApiParam("当前页") @RequestParam(defaultValue = "1") Long current,
+            @ApiParam("每页大小") @RequestParam(defaultValue = "10") Long size) {
+        PageResult<OrderVO> result = orderService.queryOrderPageByUserId(userId, status, current, size);
+        return Result.success(result);
+    }
+
+    /**
      * 根据ID查询订单
      *
      * @param id 订单ID
@@ -98,6 +118,20 @@ public class OrderController {
             @ApiParam("订单ID") @PathVariable Long id) {
         boolean success = orderService.cancelOrder(id);
         return success ? Result.successMessage("取消订单成功") : Result.error("取消订单失败");
+    }
+
+    /**
+     * 申请退票
+     *
+     * @param id 订单ID
+     * @return 操作结果
+     */
+    @PostMapping("/refund/{id}")
+    @ApiOperation("申请退票")
+    public Result<Void> refundOrder(
+            @ApiParam("订单ID") @PathVariable Long id) {
+        boolean success = orderService.refundOrder(id);
+        return success ? Result.successMessage("退票申请成功") : Result.error("退票申请失败");
     }
 
     /**

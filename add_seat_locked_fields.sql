@@ -10,6 +10,7 @@ CREATE DATABASE IF NOT EXISTS flight_booking DEFAULT CHARACTER SET utf8mb4 COLLA
 USE flight_booking;
 
 -- 添加经济舱锁定座位字段（如果不存在）
+-- 表名：flight（保持不变）
 SET @col_exists = 0;
 SELECT COUNT(*) INTO @col_exists 
 FROM information_schema.columns 
@@ -57,8 +58,7 @@ PREPARE stmt FROM @sql;
 EXECUTE stmt;
 DEALLOCATE PREPARE stmt;
 
--- @init_database
--- 显示表结构（忽略IDE的"无法解析表"警告，这是IDE静态检查限制）
+-- 显示表结构（验证字段是否添加成功）
 DESCRIBE `flight`;
 
 SELECT '座位锁定字段添加完成！' AS message;

@@ -40,6 +40,17 @@ public interface FlightOrderMapper extends BaseMapper<FlightOrder> {
     int updateStatusToCancelled(@Param("orderId") Long orderId);
 
     /**
+     * 更新订单状态为已退款
+     *
+     * @param orderId   订单ID
+     * @param refundTime 退款时间
+     * @return 影响行数
+     */
+    @Update("UPDATE flight_order SET status = 4, update_time = NOW() " +
+            "WHERE id = #{orderId} AND status IN (1, 2)")
+    int updateStatusToRefunded(@Param("orderId") Long orderId, @Param("refundTime") LocalDateTime refundTime);
+
+    /**
      * 根据订单号查询订单
      *
      * @param orderNo 订单号

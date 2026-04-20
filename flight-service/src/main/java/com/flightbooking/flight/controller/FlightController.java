@@ -1,6 +1,7 @@
 package com.flightbooking.flight.controller;
 
 import com.flightbooking.common.dto.FlightQueryDTO;
+import com.flightbooking.common.dto.ProvinceDTO;
 import com.flightbooking.common.entity.Flight;
 import com.flightbooking.common.result.PageResult;
 import com.flightbooking.common.result.Result;
@@ -34,6 +35,9 @@ public class FlightController {
     
     @Autowired
     private FlightDateScheduler flightDateScheduler;
+    
+    @Autowired
+    private FlightService flightServiceForLocation;
 
     /**
      * 分页查询航班
@@ -190,37 +194,43 @@ public class FlightController {
     }
 
     /**
-     * 查询所有城市
+     * 查询所有省份、城市、机场（级联数据）
      *
+     * @return 省份-城市-机场级联数据
+     */
+    @GetMapping("/locations")
+    @ApiOperation("查询所有省份、城市、机场（级联数据）")
+    public Result<List<ProvinceDTO>> getAllLocations() {
+        List<ProvinceDTO> locations = flightService.getAllLocations();
+        return Result.success(locations);
+    }
+    
+    /**
+     * 根据省份获取城市列表
+     *
+     * @param province 省份名称
      * @return 城市列表
      */
-    @GetMapping("/cities")
-    @ApiOperation("查询所有城市")
-    public Result<List<String>> getAllCities() {
-        // 返回常用的城市列表
-        List<String> cities = Arrays.asList(
-                "北京",
-                "上海",
-                "广州",
-                "深圳",
-                "成都",
-                "杭州",
-                "武汉",
-                "西安",
-                "重庆",
-                "南京",
-                "天津",
-                "苏州",
-                "长沙",
-                "郑州",
-                "沈阳",
-                "青岛",
-                "宁波",
-                "东莞",
-                "厦门",
-                "昆明"
-        );
+    @GetMapping("/cities/{province}")
+    @ApiOperation("根据省份获取城市列表")
+    public Result<List<ProvinceDTO.CityDTO>> getCitiesByProvince(
+            @ApiParam("省份名称") @PathVariable String province) {
+        List<ProvinceDTO.CityDTO> cities = flightService.getCitiesByProvince(province);
         return Result.success(cities);
+    }
+    
+    /**
+     * 根据城市获取机场列表
+     *
+     * @param city 城市名称
+     * @return 机场列表
+     */
+    @GetMapping("/airports/{city}")
+    @ApiOperation("根据城市获取机场列表")
+    public Result<List<ProvinceDTO.CityDTO.AirportDTO>> getAirportsByCity(
+            @ApiParam("城市名称") @PathVariable String city) {
+        List<ProvinceDTO.CityDTO.AirportDTO> airports = flightService.getAirportsByCity(city);
+        return Result.success(airports);
     }
     
     /**

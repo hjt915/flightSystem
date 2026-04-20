@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>航班管理 - 中国悦航系统</title>
+    <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+    <div class="container">
+        <!-- 导航栏 -->
+        <div class="header">
+            <div class="logo-container">
+                <img src="logo.png" alt="logo">
+                <h1>中国悦航系统</h1>
+            </div>
+            <div class="nav">
+                <button class="primary" onclick="location.href='index.html'">航班查询</button>
+                <button class="secondary">航班管理</button>
+                <button class="secondary" onclick="location.href='orders.html'">订单管理</button>
+                <button class="secondary" onclick="logout()">退出登录</button>
+            </div>
+        </div>
+
+        <!-- 航班管理页面 -->
+        <div class="card">
+            <h2>航班管理</h2>
+            <button class="btn btn-success" onclick="showAddFlightModal()">新增航班</button>
+            <table>
+                <thead>
+                    <tr>
+                        <th>航班号</th>
+                        <th>航空公司</th>
+                        <th>航线</th>
+                        <th>日期</th>
+                        <th>时间</th>
+                        <th>基础价格</th>
+                        <th>状态</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody id="flightManageList">
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- 新增航班模态框 -->
+    <div id="addFlightModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>新增航班</h3>
+                <span class="close-btn" onclick="closeModal('addFlightModal')">&times;</span>
+            </div>
+            <div id="addFlightError" class="alert alert-error hidden"></div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>航班号</label>
+                    <input type="text" id="addFlightNo" placeholder="如：CA1234">
+                </div>
+                <div class="form-group">
+                    <label>航空公司</label>
+                    <input type="text" id="addAirline" placeholder="如：中国国际航空">
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>出发城市</label>
+                    <input type="text" id="addDepartureCity" placeholder="如：北京">
+                </div>
+                <div class="form-group">
+                    <label>到达城市</label>
+                    <input type="text" id="addArrivalCity" placeholder="如：上海">
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>出发日期</label>
+                    <input type="date" id="addFlightDate">
+                </div>
+                <div class="form-group">
+                    <label>起飞时间</label>
+                    <input type="time" id="addDepartureTime">
+                </div>
+                <div class="form-group">
+                    <label>到达时间</label>
+                    <input type="time" id="addArrivalTime">
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>经济舱座位</label>
+                    <input type="number" id="addEconomySeats" value="150">
+                </div>
+                <div class="form-group">
+                    <label>商务舱座位</label>
+                    <input type="number" id="addBusinessSeats" value="20">
+                </div>
+                <div class="form-group">
+                    <label>头等舱座位</label>
+                    <input type="number" id="addFirstSeats" value="8">
+                </div>
+            </div>
+            <div class="form-group">
+                <label>基础价格</label>
+                <input type="number" id="addBasePrice" value="800" step="0.01">
+            </div>
+            <button class="btn btn-primary" style="width: 100%;" onclick="submitAddFlight()">确认新增</button>
+        </div>
+    </div>
+
+    <script src="js/utils.js"></script>
+    <script>
+        // 页面初始化
+        document.addEventListener('DOMContentLoaded', function() {
+            // 路由守卫：需要管理员权限
+            if (!requireAdmin()) return;
+
+            loadFlightManageList();
+        });
+
+        // 加载航班管理列表
+        async function loadFlightManageList() {
+            const queryDTO = {
+                current: 1,
+                size: 100
+            };
+
+            try {
+                console.log('加载航班管理列表...');
+                const response = await fetch(`${API_BASE}/flight/flight/query`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(queryDTO)
+                });
+
+                console.log('响应状态：', response.status);
+                const data = await response.json();
+                console.log('响应数据：', data);
+
+                if (data.code === 200) {
+                    const tbody = document.getElementById('flightManageList');
+                    const flights = data.data.records;
+
+                    if (!flights || flights.length === 0) {
+                        tbody.innerHTML = '<tr><td colspan="8" class="text-center">暂无航班</td></tr>';
+                        return;
+                    }
+
+                    tbody.innerHTML = flights.map(flight => `
+                        <tr>
+                            <td>${flight.flightNo}</td>
+                            <td>${flight.airline}</td>
+                            <td>${flight.departureCity} → ${flight.arrivalCity}</td>
+                            <td>${flight.flightDate}</td>
+                            <td>${flight.departureTime} - ${flight.arrivalTime}</td>
+                            <td>¥${flight.basePrice}</td>
+                            <td><span class="badge ${flight.status === 1 ? 'badge-success' : 'badge-danger'}">${flight.statusDesc}</span></td>
+                            <td>
+                                <button class="btn btn-danger btn-sm" onclick="deleteFlight(${flight.id})">删除</button>
+                            </td>
+                        </tr>
+                    `).join('');
+                } else {
+                    alert('加载航班列表失败：' + (data.message || '未知错误'));
+                }
+            } catch (error) {
+                console.error('加载航班列表失败', error);
+                alert('加载航班列表失败，请检查后端服务是否启动');
+            }
+        }
+
+        // 删除航班
+        async function deleteFlight(flightId) {
+            if (!confirm('确认删除该航班？')) return;
+
+            try {
+                const response = await fetch(`${API_BASE}/flight/flight/${flightId}`, {
+                    method: 'DELETE'
+                });
+                const data = await response.json();
+
+                if (data.code === 200) {
+                    alert('删除成功！');
+                    loadFlightManageList();
+                } else {
+                    alert(data.message);
+                }
+            } catch (error) {
+                alert('删除失败');
+            }
+        }
+
+        // 显示新增航班模态框
+        function showAddFlightModal() {
+            document.getElementById('addFlightModal').style.display = 'flex';
+        }
+
+        // 提交新增航班
+        async function submitAddFlight() {
+            const flight = {
+                flightNo: document.getElementById('addFlightNo').value,
+                airline: document.getElementById('addAirline').value,
+                departureCity: document.getElementById('addDepartureCity').value,
+                arrivalCity: document.getElementById('addArrivalCity').value,
+                flightDate: document.getElementById('addFlightDate').value,
+                departureTime: document.getElementById('addDepartureTime').value,
+                arrivalTime: document.getElementById('addArrivalTime').value,
+                economySeats: parseInt(document.getElementById('addEconomySeats').value),
+                businessSeats: parseInt(document.getElementById('addBusinessSeats').value),
+                firstSeats: parseInt(document.getElementById('addFirstSeats').value),
+                basePrice: parseFloat(document.getElementById('addBasePrice').value)
+            };
+
+            if (!flight.flightNo || !flight.airline || !flight.departureCity || !flight.arrivalCity) {
+                showError('addFlightError', '请填写完整的航班信息');
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_BASE}/flight/flight`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(flight)
+                });
+
+                const data = await response.json();
+
+                if (data.code === 200) {
+                    alert('新增航班成功！');
+                    closeModal('addFlightModal');
+                    loadFlightManageList();
+                } else {
+                    showError('addFlightError', data.message);
+                }
+            } catch (error) {
+                showError('addFlightError', '新增失败，请重试');
+            }
+        }
+
+        // 点击模态框外部关闭
+        window.onclick = function(event) {
+            if (event.target.classList.contains('modal')) {
+                event.target.style.display = 'none';
+            }
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>API诊断工具 - 中国悦航系统</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+            border-bottom: 3px solid #4CAF50;
+            padding-bottom: 10px;
+        }
+        h2 {
+            color: #555;
+            margin-top: 30px;
+        }
+        .test-section {
+            margin: 20px 0;
+            padding: 20px;
+            background: #f9f9f9;
+            border-left: 4px solid #4CAF50;
+        }
+        button {
+            background-color: #4CAF50;
+            color: white;
+            padding: 12px 24px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            margin: 5px;
+        }
+        button:hover {
+            background-color: #45a049;
+        }
+        button.danger {
+            background-color: #f44336;
+        }
+        button.danger:hover {
+            background-color: #da190b;
+        }
+        button.warning {
+            background-color: #ff9800;
+        }
+        button.warning:hover {
+            background-color: #e68900;
+        }
+        pre {
+            background: #263238;
+            color: #aed581;
+            padding: 15px;
+            border-radius: 4px;
+            overflow-x: auto;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+        .status {
+            display: inline-block;
+            padding: 6px 12px;
+            border-radius: 4px;
+            font-weight: bold;
+            margin: 5px 0;
+        }
+        .status.success {
+            background-color: #d4edda;
+            color: #155724;
+        }
+        .status.error {
+            background-color: #f8d7da;
+            color: #721c24;
+        }
+        .status.warning {
+            background-color: #fff3cd;
+            color: #856404;
+        }
+        .info-box {
+            background: #e3f2fd;
+            border-left: 4px solid #2196F3;
+            padding: 15px;
+            margin: 10px 0;
+        }
+        .check-list {
+            list-style: none;
+            padding: 0;
+        }
+        .check-list li {
+            padding: 10px;
+            margin: 5px 0;
+            background: white;
+            border-left: 3px solid #ccc;
+        }
+        .check-list li.pass {
+            border-left-color: #4CAF50;
+            background: #f1f8f4;
+        }
+        .check-list li.fail {
+            border-left-color: #f44336;
+            background: #fdf2f2;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔧 API诊断工具</h1>
+        <p>用于排查省份城市下拉框无数据的问题</p>
+
+        <!-- 服务状态检查 -->
+        <div class="test-section">
+            <h2>📊 步骤1：检查服务状态</h2>
+            <p>点击下方按钮检查各个服务是否正常运行</p>
+            <button onclick="checkEureka()">检查 Eureka Server</button>
+            <button onclick="checkGateway()">检查 Gateway Server</button>
+            <button onclick="checkFlightService()">检查 Flight Service</button>
+            <button onclick="checkAllServices()" class="warning">一键检查所有服务</button>
+            <div id="serviceStatus"></div>
+        </div>
+
+        <!-- API接口测试 -->
+        <div class="test-section">
+            <h2>🧪 步骤2：测试API接口</h2>
+            <p>测试各个API接口是否正常返回数据</p>
+            <button onclick="testLocationsDirect()">直接访问 Flight Service</button>
+            <button onclick="testLocationsGateway()">通过 Gateway 访问</button>
+            <button onclick="testCitiesByProvince()">测试省份城市接口</button>
+            <div id="apiResult"></div>
+        </div>
+
+        <!-- Redis检查 -->
+        <div class="test-section">
+            <h2>💾 步骤3：检查Redis</h2>
+            <p>Redis缓存对功能很重要，检查Redis是否正常工作</p>
+            <div class="info-box">
+                <strong>提示：</strong>打开命令行，执行以下命令检查Redis：
+                <pre>redis-cli ping</pre>
+                应该返回：<code>PONG</code>
+            </div>
+            <button onclick="testRedis()">测试Redis缓存接口</button>
+            <div id="redisResult"></div>
+        </div>
+
+        <!-- 浏览器控制台测试 -->
+        <div class="test-section">
+            <h2>🌐 步骤4：模拟前端请求</h2>
+            <p>模拟前端页面的加载过程</p>
+            <button onclick="simulateFrontend()">模拟前端加载省份</button>
+            <div id="frontendResult"></div>
+        </div>
+
+        <!-- 问题诊断 -->
+        <div class="test-section">
+            <h2>🔍 问题诊断结果</h2>
+            <button onclick="runFullDiagnosis()" class="danger">运行完整诊断</button>
+            <ul id="diagnosisResult" class="check-list"></ul>
+        </div>
+
+        <!-- 修复建议 -->
+        <div class="test-section">
+            <h2>🛠️ 修复建议</h2>
+            <div id="fixSuggestions"></div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = 'http://localhost:8080/api';
+        const FLIGHT_SERVICE_URL = 'http://localhost:8081';
+
+        // 检查Eureka
+        async function checkEureka() {
+            try {
+                const response = await fetch('http://localhost:8761');
+                const status = response.ok ? 'success' : 'error';
+                document.getElementById('serviceStatus').innerHTML = `
+                    <div class="status ${status}">
+                        Eureka Server: ${response.ok ? '✅ 正常运行' : '❌ 异常'} (状态码: ${response.status})
+                    </div>
+                `;
+            } catch (error) {
+                document.getElementById('serviceStatus').innerHTML = `
+                    <div class="status error">
+                        Eureka Server: ❌ 无法访问 - ${error.message}
+                    </div>
+                `;
+            }
+        }
+
+        // 检查Gateway
+        async function checkGateway() {
+            try {
+                const response = await fetch('http://localhost:8080');
+                document.getElementById('serviceStatus').innerHTML = `
+                    <div class="status ${response.status === 404 ? 'success' : 'warning'}">
+                        Gateway Server: ${response.status === 404 ? '✅ 正常运行(404是正常的)' : '⚠️ 状态异常'} (状态码: ${response.status})
+                    </div>
+                `;
+            } catch (error) {
+                document.getElementById('serviceStatus').innerHTML = `
+                    <div class="status error">
+                        Gateway Server: ❌ 无法访问 - ${error.message}
+                    </div>
+                `;
+            }
+        }
+
+        // 检查Flight Service
+        async function checkFlightService() {
+            try {
+                const response = await fetch(`${FLIGHT_SERVICE_URL}/flight/airlines`);
+                const data = await response.json();
+                document.getElementById('serviceStatus').innerHTML = `
+                    <div class="status ${data.code === 200 ? 'success' : 'error'}">
+                        Flight Service: ${data.code === 200 ? '✅ 正常运行' : '❌ 异常'} (航空公司数量: ${data.data.length})
+                    </div>
+                `;
+            } catch (error) {
+                document.getElementById('serviceStatus').innerHTML = `
+                    <div class="status error">
+                        Flight Service: ❌ 无法访问 - ${error.message}
+                    </div>
+                `;
+            }
+        }
+
+        // 检查所有服务
+        async function checkAllServices() {
+            await checkEureka();
+            await checkGateway();
+            await checkFlightService();
+        }
+
+        // 直接访问Flight Service
+        async function testLocationsDirect() {
+            try {
+                const startTime = Date.now();
+                const response = await fetch(`${FLIGHT_SERVICE_URL}/flight/locations`);
+                const endTime = Date.now();
+                const data = await response.json();
+                
+                document.getElementById('apiResult').innerHTML = `
+                    <h3>直接访问结果</h3>
+                    <div class="status ${data.code === 200 ? 'success' : 'error'}">
+                        ${data.code === 200 ? '✅ 成功' : '❌ 失败'}
+                    </div>
+                    <p>响应时间: ${endTime - startTime}ms</p>
+                    <p>省份数量: ${data.data ? data.data.length : 0}</p>
+                    <pre>${JSON.stringify(data, null, 2)}</pre>
+                `;
+            } catch (error) {
+                document.getElementById('apiResult').innerHTML = `
+                    <h3>直接访问结果</h3>
+                    <div class="status error">❌ 请求失败</div>
+                    <p>错误: ${error.message}</p>
+                `;
+            }
+        }
+
+        // 通过Gateway访问
+        async function testLocationsGateway() {
+            try {
+                const startTime = Date.now();
+                const response = await fetch(`${API_BASE}/flight/flight/locations`);
+                const endTime = Date.now();
+                
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+                
+                const data = await response.json();
+                
+                document.getElementById('apiResult').innerHTML = `
+                    <h3>Gateway访问结果</h3>
+                    <div class="status ${data.code === 200 ? 'success' : 'error'}">
+                        ${data.code === 200 ? '✅ 成功' : '❌ 失败'}
+                    </div>
+                    <p>响应时间: ${endTime - startTime}ms</p>
+                    <p>省份数量: ${data.data ? data.data.length : 0}</p>
+                    <pre>${JSON.stringify(data, null, 2)}</pre>
+                `;
+            } catch (error) {
+                document.getElementById('apiResult').innerHTML = `
+                    <h3>Gateway访问结果</h3>
+                    <div class="status error">❌ 请求失败</div>
+                    <p>错误: ${error.message}</p>
+                    <p><strong>可能原因：</strong></p>
+                    <ul>
+                        <li>Gateway服务未启动</li>
+                        <li>路由配置错误</li>
+                        <li>Flight Service未在Eureka注册</li>
+                    </ul>
+                `;
+            }
+        }
+
+        // 测试省份城市接口
+        async function testCitiesByProvince() {
+            try {
+                const province = '北京';
+                const response = await fetch(`${API_BASE}/flight/flight/cities/${province}`);
+                const data = await response.json();
+                
+                document.getElementById('apiResult').innerHTML = `
+                    <h3>省份城市接口测试结果 (省份: ${province})</h3>
+                    <div class="status ${data.code === 200 ? 'success' : 'error'}">
+                        ${data.code === 200 ? '✅ 成功' : '❌ 失败'}
+                    </div>
+                    <pre>${JSON.stringify(data, null, 2)}</pre>
+                `;
+            } catch (error) {
+                document.getElementById('apiResult').innerHTML = `
+                    <h3>省份城市接口测试结果</h3>
+                    <div class="status error">❌ 请求失败</div>
+                    <p>错误: ${error.message}</p>
+                `;
+            }
+        }
+
+        // 测试Redis
+        async function testRedis() {
+            try {
+                const response = await fetch(`${API_BASE}/flight/flight/locations`);
+                const data = await response.json();
+                
+                document.getElementById('redisResult').innerHTML = `
+                    <h3>Redis缓存测试</h3>
+                    <div class="status success">✅ 接口调用成功</div>
+                    <p><strong>说明：</strong>如果接口成功返回，说明Redis工作正常（或者代码已降级处理）</p>
+                    <p>如果Redis未启动但接口仍成功，说明代码已自动降级到不使用缓存</p>
+                `;
+            } catch (error) {
+                document.getElementById('redisResult').innerHTML = `
+                    <h3>Redis缓存测试</h3>
+                    <div class="status error">❌ 接口调用失败</div>
+                    <p>错误: ${error.message}</p>
+                    <p><strong>建议：</strong>检查Redis是否启动，或检查后端日志</p>
+                `;
+            }
+        }
+
+        // 模拟前端加载
+        async function simulateFrontend() {
+            const resultDiv = document.getElementById('frontendResult');
+            resultDiv.innerHTML = '<p>正在模拟前端加载...</p>';
+            
+            try {
+                console.log('开始加载省份列表...');
+                const response = await fetch(`${API_BASE}/flight/flight/locations`);
+                console.log('响应状态:', response.status);
+                
+                if (!response.ok) {
+                    throw new Error(`HTTP错误：${response.status}`);
+                }
+                
+                const data = await response.json();
+                console.log('响应数据:', data);
+                
+                if (data.code === 200) {
+                    resultDiv.innerHTML = `
+                        <h3>前端模拟结果</h3>
+                        <div class="status success">✅ 加载成功</div>
+                        <p>省份数量: ${data.data.length}</p>
+                        <p>省份列表: ${data.data.map(p => p.provinceName).join(', ')}</p>
+                        <p><strong>打开浏览器控制台(F12)查看详细日志</strong></p>
+                    `;
+                }
+            } catch (error) {
+                resultDiv.innerHTML = `
+                    <h3>前端模拟结果</h3>
+                    <div class="status error">❌ 加载失败</div>
+                    <p>错误: ${error.message}</p>
+                    <p><strong>请检查：</strong></p>
+                    <ul>
+                        <li>后端服务是否全部启动</li>
+                        <li>浏览器控制台(F12)的错误信息</li>
+                        <li>Network标签中的请求详情</li>
+                    </ul>
+                `;
+            }
+        }
+
+        // 完整诊断
+        async function runFullDiagnosis() {
+            const resultUl = document.getElementById('diagnosisResult');
+            resultUl.innerHTML = '<li>正在诊断...</li>';
+            
+            const results = [];
+            
+            // 1. 检查Eureka
+            try {
+                const response = await fetch('http://localhost:8761');
+                results.push({
+                    name: 'Eureka Server',
+                    pass: response.ok,
+                    message: response.ok ? '正常运行' : '异常'
+                });
+            } catch (error) {
+                results.push({
+                    name: 'Eureka Server',
+                    pass: false,
+                    message: `无法访问: ${error.message}`
+                });
+            }
+            
+            // 2. 检查Gateway
+            try {
+                const response = await fetch('http://localhost:8080');
+                results.push({
+                    name: 'Gateway Server',
+                    pass: response.status === 404 || response.ok,
+                    message: response.status === 404 ? '正常运行' : `状态异常: ${response.status}`
+                });
+            } catch (error) {
+                results.push({
+                    name: 'Gateway Server',
+                    pass: false,
+                    message: `无法访问: ${error.message}`
+                });
+            }
+            
+            // 3. 检查Flight Service
+            try {
+                const response = await fetch(`${FLIGHT_SERVICE_URL}/flight/locations`);
+                const data = await response.json();
+                results.push({
+                    name: 'Flight Service',
+                    pass: data.code === 200,
+                    message: data.code === 200 ? `正常运行(省份数: ${data.data.length})` : '异常'
+                });
+            } catch (error) {
+                results.push({
+                    name: 'Flight Service',
+                    pass: false,
+                    message: `无法访问: ${error.message}`
+                });
+            }
+            
+            // 4. 检查Gateway路由
+            try {
+                const response = await fetch(`${API_BASE}/flight/flight/locations`);
+                const data = await response.json();
+                results.push({
+                    name: 'Gateway路由',
+                    pass: data.code === 200,
+                    message: data.code === 200 ? '路由正常' : '路由异常'
+                });
+            } catch (error) {
+                results.push({
+                    name: 'Gateway路由',
+                    pass: false,
+                    message: `路由失败: ${error.message}`
+                });
+            }
+            
+            // 显示结果
+            resultUl.innerHTML = results.map(r => `
+                <li class="${r.pass ? 'pass' : 'fail'}">
+                    <strong>${r.pass ? '✅' : '❌'} ${r.name}:</strong> ${r.message}
+                </li>
+            `).join('');
+            
+            // 生成修复建议
+            generateFixSuggestions(results);
+        }
+
+        // 生成修复建议
+        function generateFixSuggestions(results) {
+            const suggestionsDiv = document.getElementById('fixSuggestions');
+            const suggestions = [];
+            
+            if (!results[0].pass) {
+                suggestions.push(`
+                    <div class="info-box">
+                        <strong>问题1：Eureka Server未启动</strong><br>
+                        <strong>修复方法：</strong>在IDEA中启动 EurekaServerApplication<br>
+                        <strong>验证：</strong>访问 http://localhost:8761 应该能看到服务列表
+                    </div>
+                `);
+            }
+            
+            if (!results[1].pass) {
+                suggestions.push(`
+                    <div class="info-box">
+                        <strong>问题2：Gateway Server未启动</strong><br>
+                        <strong>修复方法：</strong>在IDEA中启动 GatewayServerApplication<br>
+                        <strong>验证：</strong>访问 http://localhost:8080 应该能访问
+                    </div>
+                `);
+            }
+            
+            if (!results[2].pass) {
+                suggestions.push(`
+                    <div class="info-box">
+                        <strong>问题3：Flight Service未启动或异常</strong><br>
+                        <strong>修复方法：</strong><br>
+                        1. 在IDEA中启动 FlightServiceApplication<br>
+                        2. 检查启动日志是否有错误<br>
+                        3. 确保Redis已启动（redis-server）<br>
+                        <strong>验证：</strong>访问 http://localhost:8081/flight/locations 应该返回JSON数据
+                    </div>
+                `);
+            }
+            
+            if (results[2].pass && !results[3].pass) {
+                suggestions.push(`
+                    <div class="info-box">
+                        <strong>问题4：Gateway路由配置问题</strong><br>
+                        <strong>修复方法：</strong><br>
+                        1. 检查 gateway-server/src/main/resources/application.yml<br>
+                        2. 确保路由配置正确：<br>
+                        <pre>
+routes:
+  - id: flight-service
+    uri: lb://flight-service
+    predicates:
+      - Path=/api/flight/**
+    filters:
+      - StripPrefix=2</pre>
+                        3. 重启Gateway Server
+                    </div>
+                `);
+            }
+            
+            if (results.every(r => r.pass)) {
+                suggestions.push(`
+                    <div class="info-box" style="border-left-color: #4CAF50; background: #f1f8f4;">
+                        <strong>✅ 所有服务正常！</strong><br>
+                        如果页面仍然没有数据，请：<br>
+                        1. 清除浏览器缓存（Ctrl+Shift+Delete）<br>
+                        2. 强制刷新页面（Ctrl+F5）<br>
+                        3. 打开浏览器控制台(F12)查看错误信息<br>
+                        4. 检查Network标签中的请求详情
+                    </div>
+                `);
+            }
+            
+            suggestionsDiv.innerHTML = suggestions.join('');
+        }
+    </script>
+</body>
+</html>

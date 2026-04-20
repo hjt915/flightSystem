@@ -11,10 +11,10 @@ CREATE DATABASE IF NOT EXISTS flight_booking DEFAULT CHARACTER SET utf8mb4 COLLA
 USE flight_booking;
 
 -- ========================================================
--- 1. 用户表 (user)
+-- 1. 用户表 (users)
 -- ========================================================
-DROP TABLE IF EXISTS `user`;
-CREATE TABLE `user` (
+DROP TABLE IF EXISTS `users`;
+CREATE TABLE `users` (
     `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '用户ID',
     `username` VARCHAR(50) NOT NULL COMMENT '用户名',
     `password` VARCHAR(100) NOT NULL COMMENT '密码（MD5加密）',
@@ -31,7 +31,7 @@ CREATE TABLE `user` (
 
 -- 插入管理员用户（用户名：admin，密码：admin）
 -- 密码使用MD5加密：21232F297A57A5A743894A0E4A801FC3
-INSERT INTO `user` (`username`, `password`, `real_name`, `phone`, `email`, `status`, `role`) VALUES
+INSERT INTO `users` (`username`, `password`, `real_name`, `phone`, `email`, `status`, `role`) VALUES
 ('admin', '21232F297A57A5A743894A0E4A801FC3', '系统管理员', '13800138000', 'admin@flightbooking.com', 1, 'admin');
 
 -- ========================================================
@@ -96,10 +96,10 @@ INSERT INTO `flight` (`flight_no`, `airline`, `departure_city`, `arrival_city`, 
     DATE_ADD(CURDATE(), INTERVAL 1 DAY), '16:00:00', '19:30:00', '空客A350', 280, 40, 12, 220, 35, 10, 1250.00, 1);
 
 -- ========================================================
--- 3. 机票价格表 (flight_price)
+-- 3. 机票价格表 (prices)
 -- ========================================================
-DROP TABLE IF EXISTS `flight_price`;
-CREATE TABLE `flight_price` (
+DROP TABLE IF EXISTS `prices`;
+CREATE TABLE `prices` (
     `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '价格ID',
     `flight_id` BIGINT NOT NULL COMMENT '航班ID',
     `effective_date` DATE NOT NULL COMMENT '生效日期',
@@ -117,10 +117,10 @@ CREATE TABLE `flight_price` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='机票价格表';
 
 -- ========================================================
--- 4. 乘客信息表 (passenger)
+-- 4. 乘客信息表 (passengers)
 -- ========================================================
-DROP TABLE IF EXISTS `passenger`;
-CREATE TABLE `passenger` (
+DROP TABLE IF EXISTS `passengers`;
+CREATE TABLE `passengers` (
     `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '乘客ID',
     `name` VARCHAR(50) NOT NULL COMMENT '乘客姓名',
     `id_card` VARCHAR(18) NOT NULL COMMENT '身份证号',
@@ -133,10 +133,10 @@ CREATE TABLE `passenger` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='乘客信息表';
 
 -- ========================================================
--- 5. 机票预订订单表 (flight_order)
+-- 5. 机票预订订单表 (orders)
 -- ========================================================
-DROP TABLE IF EXISTS `flight_order`;
-CREATE TABLE `flight_order` (
+DROP TABLE IF EXISTS `orders`;
+CREATE TABLE `orders` (
     `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '订单ID',
     `order_no` VARCHAR(50) NOT NULL COMMENT '订单号（唯一）',
     `flight_id` BIGINT NOT NULL COMMENT '航班ID',

@@ -12,13 +12,13 @@ import java.time.LocalDateTime;
 
 /**
  * 用户实体类
- * 对应数据库表：user
+ * 对应数据库表：users
  *
  * @author FlightBooking Team
  * @since 1.0.0
  */
 @Data
-@TableName("user")
+@TableName("users")
 @ApiModel("用户实体")
 public class User implements Serializable {
 

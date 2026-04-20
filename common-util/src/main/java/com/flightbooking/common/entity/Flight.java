@@ -63,12 +63,24 @@ public class Flight implements Serializable {
      */
     @ApiModelProperty("出发机场")
     private String departureAirport;
+    
+    /**
+     * 出发机场代码（如：PEK）
+     */
+    @ApiModelProperty("出发机场代码")
+    private String departureAirportCode;
 
     /**
      * 到达机场
      */
     @ApiModelProperty("到达机场")
     private String arrivalAirport;
+    
+    /**
+     * 到达机场代码（如：PVG）
+     */
+    @ApiModelProperty("到达机场代码")
+    private String arrivalAirportCode;
 
     /**
      * 出发日期

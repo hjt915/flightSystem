@@ -41,6 +41,12 @@ public class FlightOrder implements Serializable {
     private String orderNo;
 
     /**
+     * 用户ID（订单所属用户）
+     */
+    @ApiModelProperty("用户ID")
+    private Long userId;
+
+    /**
      * 航班ID
      */
     @ApiModelProperty("航班ID")

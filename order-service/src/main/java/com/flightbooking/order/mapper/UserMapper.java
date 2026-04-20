@@ -21,6 +21,6 @@ public interface UserMapper extends BaseMapper<User> {
      * @param username 用户名
      * @return 用户信息
      */
-    @Select("SELECT * FROM user WHERE username = #{username} LIMIT 1")
+    @Select("SELECT * FROM users WHERE username = #{username} LIMIT 1")
     User selectByUsername(@Param("username") String username);
 }

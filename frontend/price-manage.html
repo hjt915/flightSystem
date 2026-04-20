@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>价格管理 - 中国悦航系统</title>
+    <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+    <div class="container">
+        <!-- 导航栏 -->
+        <div class="header">
+            <div class="logo-container">
+                <img src="logo.png" alt="logo">
+                <h1>中国悦航系统</h1>
+            </div>
+            <div class="nav">
+                <button class="primary" onclick="location.href='index.html'">航班查询</button>
+                <button class="secondary" onclick="location.href='flight-manage.html'">航班管理</button>
+                <button class="secondary" onclick="location.href='orders.html'">订单管理</button>
+                <button class="secondary">价格管理</button>
+                <button class="secondary" onclick="logout()">退出登录</button>
+            </div>
+        </div>
+
+        <!-- 价格管理页面 -->
+        <div class="card">
+            <h2>价格管理</h2>
+            <p style="color: #666; margin-bottom: 20px;">请先在航班查询页面选择航班进行价格设置</p>
+            <div class="alert alert-info">
+                <strong>提示：</strong>价格管理功能用于设置航班的动态价格折扣。
+                <br>经济舱、商务舱、头等舱可以分别设置不同的折扣系数。
+                <br>例如：经济舱折扣0.8表示经济舱价格为基准价格的80%。
+            </div>
+        </div>
+    </div>
+
+    <script src="js/utils.js"></script>
+    <script>
+        // 页面初始化
+        document.addEventListener('DOMContentLoaded', function() {
+            // 路由守卫：需要管理员权限
+            if (!requireAdmin()) return;
+        });
+    </script>
+</body>
+</html>

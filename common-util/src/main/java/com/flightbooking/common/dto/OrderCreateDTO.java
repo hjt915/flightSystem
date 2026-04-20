@@ -25,6 +25,9 @@ public class OrderCreateDTO implements Serializable {
     @ApiModelProperty(value = "航班ID", required = true)
     private Long flightId;
 
+    @ApiModelProperty("用户ID（订单所属用户）")
+    private Long userId;
+
     @NotBlank(message = "舱位等级不能为空")
     @ApiModelProperty(value = "舱位等级：ECONOMY-经济舱，BUSINESS-商务舱，FIRST-头等舱", required = true)
     private String seatClass;

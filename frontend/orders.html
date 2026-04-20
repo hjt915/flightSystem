@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>订单管理 - 中国悦航系统</title>
+    <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+    <div class="container">
+        <!-- 导航栏 -->
+        <div class="header">
+            <div class="logo-container">
+                <img src="logo.png" alt="logo">
+                <h1>中国悦航系统</h1>
+            </div>
+            <div class="nav">
+                <button class="primary" onclick="location.href='index.html'">航班查询</button>
+                <button class="secondary" id="btnOrders">订单管理</button>
+                <button class="secondary" onclick="logout()">退出登录</button>
+            </div>
+        </div>
+
+        <!-- 订单管理页面 -->
+        <div class="card">
+            <h2 id="pageTitle">订单管理</h2>
+            <div class="form-row" style="margin-bottom: 20px;">
+                <div class="form-group">
+                    <label>订单状态</label>
+                    <select id="orderStatusFilter" onchange="loadOrders()">
+                        <option value="">全部</option>
+                        <option value="0">待支付</option>
+                        <option value="1">已支付</option>
+                        <option value="2">已出票</option>
+                        <option value="3">已取消</option>
+                        <option value="4">已退款</option>
+                    </select>
+                </div>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>订单号</th>
+                        <th>航班信息</th>
+                        <th>乘客姓名</th>
+                        <th>舱位</th>
+                        <th>金额</th>
+                        <th>状态</th>
+                        <th>创建时间</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody id="orderList">
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- 订单详情模态框 -->
+    <div id="orderDetailModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>订单详情</h3>
+                <span class="close-btn" onclick="closeModal('orderDetailModal')">&times;</span>
+            </div>
+            <div id="orderDetailContent"></div>
+        </div>
+    </div>
+
+    <script src="js/utils.js"></script>
+    <script>
+        // 页面初始化
+        document.addEventListener('DOMContentLoaded', function() {
+            // 路由守卫：需要登录
+            if (!requireAuth()) return;
+
+            const user = getCurrentUser();
+            
+            // 根据用户角色设置页面标题和显示管理按钮
+            if (isAdmin()) {
+                document.getElementById('pageTitle').textContent = '订单管理';
+                document.getElementById('btnOrders').textContent = '订单管理';
+            } else {
+                document.getElementById('pageTitle').textContent = '我的订单';
+                document.getElementById('btnOrders').textContent = '我的订单';
+            }
+
+            loadOrders();
+        });
+
+        // 加载订单列表
+        async function loadOrders() {
+            const user = getCurrentUser();
+            const status = document.getElementById('orderStatusFilter').value;
+            let url;
+
+            // 根据用户角色调用不同的接口
+            if (isAdmin()) {
+                url = `${API_BASE}/order/order/list?current=1&size=100${status ? '&status=' + status : ''}`;
+            } else {
+                url = `${API_BASE}/order/order/user/${user.id}?current=1&size=100${status ? '&status=' + status : ''}`;
+            }
+
+            try {
+                const response = await fetch(url);
+                const data = await response.json();
+
+                if (data.code === 200) {
+                    renderOrderList(data.data.records);
+                }
+            } catch (error) {
+                console.error('加载订单失败', error);
+            }
+        }
+
+        // 渲染订单列表
+        function renderOrderList(orders) {
+            const tbody = document.getElementById('orderList');
+
+            if (!orders || orders.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="8" class="text-center">暂无订单</td></tr>';
+                return;
+            }
+
+            const statusMap = {
+                0: { text: '待支付', class: 'badge-warning' },
+                1: { text: '已支付', class: 'badge-success' },
+                2: { text: '已出票', class: 'badge-info' },
+                3: { text: '已取消', class: 'badge-danger' },
+                4: { text: '已退款', class: 'badge-secondary' }
+            };
+
+            const user = getCurrentUser();
+
+            tbody.innerHTML = orders.map(order => {
+                const status = statusMap[order.status] || { text: '未知', class: 'badge-secondary' };
+                return `
+                    <tr>
+                        <td>${order.orderNo}</td>
+                        <td>${order.flightNo}<br><small>${order.departureCity}→${order.arrivalCity}</small></td>
+                        <td>${order.passengerName}</td>
+                        <td><span class="seat-class seat-${order.seatClass.toLowerCase()}">${order.seatClassDesc}</span></td>
+                        <td class="price-tag">¥${order.amount}</td>
+                        <td><span class="badge ${status.class}">${status.text}</span></td>
+                        <td>${formatDate(order.createTime)}</td>
+                        <td>
+                            <button class="btn btn-primary btn-sm" onclick="viewOrderDetail(${order.id})">查看详情</button>
+                            ${order.status === 0 ? `
+                                <button class="btn btn-success btn-sm" onclick="payOrder(${order.id})">支付</button>
+                                <button class="btn btn-warning btn-sm" onclick="cancelOrder(${order.id})">取消订单</button>
+                            ` : ''}
+                            ${(order.status === 1 || order.status === 2) && !isAdmin() ? `
+                                <button class="btn btn-info btn-sm" onclick="refundOrder(${order.id})">申请退票</button>
+                            ` : ''}
+                            ${isAdmin() ? `
+                                <button class="btn btn-danger btn-sm" onclick="deleteOrder(${order.id})">删除</button>
+                            ` : ''}
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        // 查看订单详情
+        async function viewOrderDetail(orderId) {
+            try {
+                const response = await fetch(`${API_BASE}/order/order/${orderId}`);
+                const data = await response.json();
+
+                if (data.code === 200) {
+                    const order = data.data;
+                    const statusMap = {
+                        0: { text: '待支付', class: 'badge-warning' },
+                        1: { text: '已支付', class: 'badge-success' },
+                        2: { text: '已出票', class: 'badge-info' },
+                        3: { text: '已取消', class: 'badge-danger' },
+                        4: { text: '已退款', class: 'badge-secondary' }
+                    };
+                    const status = statusMap[order.status] || { text: '未知', class: 'badge-secondary' };
+                    const user = getCurrentUser();
+
+                    document.getElementById('orderDetailContent').innerHTML = `
+                        <div class="flight-info">
+                            <h4 style="margin-bottom: 15px; color: #333;">订单信息</h4>
+                            <p><strong>订单号：</strong>${order.orderNo}</p>
+                            <p><strong>订单状态：</strong><span class="badge ${status.class}">${status.text}</span></p>
+                            <p><strong>创建时间：</strong>${formatDate(order.createTime)}</p>
+                            ${order.payTime ? `<p><strong>支付时间：</strong>${formatDate(order.payTime)}</p>` : ''}
+                        </div>
+
+                        <div class="flight-info" style="margin-top: 15px;">
+                            <h4 style="margin-bottom: 15px; color: #333;">航班信息</h4>
+                            <div class="flight-route">
+                                <span class="city">${order.departureCity}</span>
+                                <span class="arrow">✈</span>
+                                <span class="city">${order.arrivalCity}</span>
+                            </div>
+                            <p><strong>航班号：</strong>${order.flightNo}</p>
+                            <p><strong>航空公司：</strong>${order.airline}</p>
+                            <p><strong>航班日期：</strong>${order.flightDate}</p>
+                            <p><strong>起飞时间：</strong>${order.departureTime}</p>
+                            <p><strong>到达时间：</strong>${order.arrivalTime}</p>
+                        </div>
+
+                        <div class="flight-info" style="margin-top: 15px;">
+                            <h4 style="margin-bottom: 15px; color: #333;">乘客信息</h4>
+                            <p><strong>乘客姓名：</strong>${order.passengerName}</p>
+                            <p><strong>身份证号：</strong>${order.passengerIdCard}</p>
+                            <p><strong>手机号：</strong>${order.passengerPhone}</p>
+                        </div>
+
+                        <div class="flight-info" style="margin-top: 15px;">
+                            <h4 style="margin-bottom: 15px; color: #333;">票价信息</h4>
+                            <p><strong>舱位等级：</strong><span class="seat-class seat-${order.seatClass.toLowerCase()}">${order.seatClassDesc}</span></p>
+                            <p><strong>订单金额：</strong><span class="price-tag">¥${order.amount}</span></p>
+                        </div>
+
+                        ${order.remark ? `
+                        <div class="flight-info" style="margin-top: 15px;">
+                            <h4 style="margin-bottom: 15px; color: #333;">备注</h4>
+                            <p>${order.remark}</p>
+                        </div>
+                        ` : ''}
+
+                        <div style="margin-top: 20px; text-align: right;">
+                            ${order.status === 0 ? `
+                                <button class="btn btn-success" onclick="payOrder(${order.id}); closeModal('orderDetailModal');">支付订单</button>
+                                <button class="btn btn-warning" onclick="cancelOrder(${order.id}); closeModal('orderDetailModal');">取消订单</button>
+                            ` : ''}
+                            ${(order.status === 1 || order.status === 2) && !isAdmin() ? `
+                                <button class="btn btn-info" onclick="refundOrder(${order.id}); closeModal('orderDetailModal');">申请退票</button>
+                            ` : ''}
+                            <button class="btn btn-secondary" onclick="closeModal('orderDetailModal')">关闭</button>
+                        </div>
+                    `;
+
+                    document.getElementById('orderDetailModal').style.display = 'flex';
+                } else {
+                    alert(data.message);
+                }
+            } catch (error) {
+                alert('获取订单详情失败');
+            }
+        }
+
+        // 支付订单
+        async function payOrder(orderId) {
+            if (!confirm('确认支付该订单？')) return;
+
+            try {
+                const response = await fetch(`${API_BASE}/order/order/pay/${orderId}`, {
+                    method: 'POST'
+                });
+                const data = await response.json();
+
+                if (data.code === 200) {
+                    alert('支付成功！');
+                    loadOrders();
+                } else {
+                    alert(data.message);
+                }
+            } catch (error) {
+                alert('支付失败');
+            }
+        }
+
+        // 取消订单
+        async function cancelOrder(orderId) {
+            if (!confirm('确认取消该订单？取消后座位将释放，可被其他人预订。')) return;
+
+            try {
+                const response = await fetch(`${API_BASE}/order/order/cancel/${orderId}`, {
+                    method: 'POST'
+                });
+                const data = await response.json();
+
+                if (data.code === 200) {
+                    alert('取消成功！座位已释放。');
+                    loadOrders();
+                } else {
+                    alert(data.message);
+                }
+            } catch (error) {
+                alert('取消失败');
+            }
+        }
+
+        // 申请退票
+        async function refundOrder(orderId) {
+            if (!confirm('确认申请退票？退票后座位将恢复，款项将原路返回。')) return;
+
+            try {
+                const response = await fetch(`${API_BASE}/order/order/refund/${orderId}`, {
+                    method: 'POST'
+                });
+                const data = await response.json();
+
+                if (data.code === 200) {
+                    alert('退票申请成功！座位已恢复。');
+                    loadOrders();
+                } else {
+                    alert(data.message);
+                }
+            } catch (error) {
+                alert('退票失败');
+            }
+        }
+
+        // 删除订单
+        async function deleteOrder(orderId) {
+            if (!confirm('确认删除该订单？')) return;
+
+            try {
+                const response = await fetch(`${API_BASE}/order/order/${orderId}`, {
+                    method: 'DELETE'
+                });
+                const data = await response.json();
+
+                if (data.code === 200) {
+                    alert('删除成功！');
+                    loadOrders();
+                } else {
+                    alert(data.message);
+                }
+            } catch (error) {
+                alert('删除失败');
+            }
+        }
+
+        // 点击模态框外部关闭
+        window.onclick = function(event) {
+            if (event.target.classList.contains('modal')) {
+                event.target.style.display = 'none';
+            }
+        }
+    </script>
+</body>
+</html>

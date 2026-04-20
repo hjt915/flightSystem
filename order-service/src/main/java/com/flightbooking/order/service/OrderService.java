@@ -19,6 +19,7 @@ import com.flightbooking.order.feign.FlightFeignClient;
 import com.flightbooking.order.feign.PriceFeignClient;
 import com.flightbooking.order.mapper.FlightOrderMapper;
 import com.flightbooking.order.mapper.PassengerMapper;
+import io.seata.spring.annotation.GlobalTransactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
@@ -46,11 +47,14 @@ public class OrderService extends ServiceImpl<FlightOrderMapper, FlightOrder> {
     private final PassengerMapper passengerMapper;
 
     /**
-     * 创建订单
+     * 创建订单（使用Seata分布式事务）
+     * 通过@GlobalTransactional注解，将锁定座位和创建订单放在同一个全局事务中
+     * 如果任何步骤失败，所有操作都会自动回滚，包括已锁定的座位
      *
      * @param createDTO 订单创建信息
      * @return 订单VO
      */
+    @GlobalTransactional(name = "flight-booking-create-order", rollbackFor = Exception.class)
     @Transactional(rollbackFor = Exception.class)
     public OrderVO createOrder(OrderCreateDTO createDTO) {
         // 1. 查询航班信息
@@ -68,77 +72,67 @@ public class OrderService extends ServiceImpl<FlightOrderMapper, FlightOrder> {
         // 3. 检查座位余量
         checkSeatAvailability(flight, createDTO.getSeatClass());
 
-        // 4. 锁定座位
+        // 4. 锁定座位（如果后续步骤失败，Seata会自动回滚此操作）
         Result<Boolean> lockResult = flightFeignClient.lockSeat(createDTO.getFlightId(), createDTO.getSeatClass());
         if (!lockResult.isSuccess() || !Boolean.TRUE.equals(lockResult.getData())) {
             throw new BusinessException("该舱位已售罄，请选择其他舱位");
         }
 
+        // 5. 查询价格
+        BigDecimal orderAmount;
         try {
-            // 5. 查询价格
-            BigDecimal orderAmount;
-            try {
-                Result<FlightPrice> priceResult = priceFeignClient.getFlightPrice(
-                        createDTO.getFlightId(), flight.getFlightDate());
-                if (priceResult.isSuccess() && priceResult.getData() != null) {
-                    FlightPrice price = priceResult.getData();
-                    orderAmount = getSeatPrice(price, createDTO.getSeatClass());
-                } else {
-                    // 使用航班经济舱价格作为基础价格
-                    orderAmount = flight.getEconomyPrice();
-                }
-            } catch (Exception e) {
-                log.warn("查询价格失败，使用经济舱价格", e);
+            Result<FlightPrice> priceResult = priceFeignClient.getFlightPrice(
+                    createDTO.getFlightId(), flight.getFlightDate());
+            if (priceResult.isSuccess() && priceResult.getData() != null) {
+                FlightPrice price = priceResult.getData();
+                orderAmount = getSeatPrice(price, createDTO.getSeatClass());
+            } else {
+                // 使用航班经济舱价格作为基础价格
                 orderAmount = flight.getEconomyPrice();
             }
-
-            // 6. 保存乘客信息
-            Passenger passenger = new Passenger();
-            passenger.setName(createDTO.getPassengerName());
-            passenger.setIdCard(createDTO.getPassengerIdCard());
-            passenger.setPhone(createDTO.getPassengerPhone());
-            passenger.setType(createDTO.getPassengerType());
-            passenger.setCreateTime(LocalDateTime.now());
-            passenger.setUpdateTime(LocalDateTime.now());
-            passengerMapper.insert(passenger);
-
-            // 7. 创建订单
-            FlightOrder order = new FlightOrder();
-            order.setOrderNo(MD5Util.generateOrderNo());
-            order.setFlightId(flight.getId());
-            order.setFlightNo(flight.getFlightNo());
-            order.setAirline(flight.getAirline());
-            order.setDepartureCity(flight.getDepartureCity());
-            order.setArrivalCity(flight.getArrivalCity());
-            order.setFlightDate(flight.getFlightDate());
-            order.setDepartureTime(flight.getDepartureTime());
-            order.setArrivalTime(flight.getArrivalTime());
-            order.setSeatClass(createDTO.getSeatClass());
-            order.setPassengerId(passenger.getId());
-            order.setPassengerName(createDTO.getPassengerName());
-            order.setPassengerIdCard(createDTO.getPassengerIdCard());
-            order.setPassengerPhone(createDTO.getPassengerPhone());
-            order.setAmount(orderAmount);
-            order.setStatus(OrderStatusConstant.PENDING_PAY);
-            order.setCreateTime(LocalDateTime.now());
-            order.setUpdateTime(LocalDateTime.now());
-            order.setRemark(createDTO.getRemark());
-
-            this.save(order);
-
-            log.info("订单创建成功：orderNo={}", order.getOrderNo());
-
-            return convertToVO(order);
         } catch (Exception e) {
-            // 如果订单创建失败，解锁座位
-            log.error("订单创建失败，解锁座位", e);
-            try {
-                flightFeignClient.unlockSeat(createDTO.getFlightId(), createDTO.getSeatClass());
-            } catch (Exception ex) {
-                log.error("解锁座位失败", ex);
-            }
-            throw e;
+            log.warn("查询价格失败，使用经济舱价格", e);
+            orderAmount = flight.getEconomyPrice();
         }
+
+        // 6. 保存乘客信息
+        Passenger passenger = new Passenger();
+        passenger.setName(createDTO.getPassengerName());
+        passenger.setIdCard(createDTO.getPassengerIdCard());
+        passenger.setPhone(createDTO.getPassengerPhone());
+        passenger.setType(createDTO.getPassengerType());
+        passenger.setCreateTime(LocalDateTime.now());
+        passenger.setUpdateTime(LocalDateTime.now());
+        passengerMapper.insert(passenger);
+
+        // 7. 创建订单
+        FlightOrder order = new FlightOrder();
+        order.setOrderNo(MD5Util.generateOrderNo());
+        order.setUserId(createDTO.getUserId()); // 关联用户ID
+        order.setFlightId(flight.getId());
+        order.setFlightNo(flight.getFlightNo());
+        order.setAirline(flight.getAirline());
+        order.setDepartureCity(flight.getDepartureCity());
+        order.setArrivalCity(flight.getArrivalCity());
+        order.setFlightDate(flight.getFlightDate());
+        order.setDepartureTime(flight.getDepartureTime());
+        order.setArrivalTime(flight.getArrivalTime());
+        order.setSeatClass(createDTO.getSeatClass());
+        order.setPassengerId(passenger.getId());
+        order.setPassengerName(createDTO.getPassengerName());
+        order.setPassengerIdCard(createDTO.getPassengerIdCard());
+        order.setPassengerPhone(createDTO.getPassengerPhone());
+        order.setAmount(orderAmount);
+        order.setStatus(OrderStatusConstant.PENDING_PAY);
+        order.setCreateTime(LocalDateTime.now());
+        order.setUpdateTime(LocalDateTime.now());
+        order.setRemark(createDTO.getRemark());
+
+        this.save(order);
+
+        log.info("订单创建成功：orderNo={}, xid=io.seata.core.context.RootContext.getXid()", order.getOrderNo());
+
+        return convertToVO(order);
     }
 
     /**
@@ -203,6 +197,50 @@ public class OrderService extends ServiceImpl<FlightOrderMapper, FlightOrder> {
             wrapper.eq(FlightOrder::getStatus, status);
         }
 
+        wrapper.orderByDesc(FlightOrder::getCreateTime);
+
+        Page<FlightOrder> page = new Page<>(current, size);
+        Page<FlightOrder> resultPage = this.page(page, wrapper);
+
+        List<OrderVO> voList = resultPage.getRecords().stream()
+                .map(this::convertToVO)
+                .collect(Collectors.toList());
+
+        return PageResult.build(
+                resultPage.getCurrent(),
+                resultPage.getSize(),
+                resultPage.getTotal(),
+                resultPage.getPages(),
+                voList,
+                resultPage.getCurrent() < resultPage.getPages(),
+                resultPage.getCurrent() > 1
+        );
+    }
+
+    /**
+     * 根据用户ID分页查询订单
+     *
+     * @param userId  用户ID
+     * @param status  订单状态
+     * @param current 当前页
+     * @param size    每页大小
+     * @return 分页结果
+     */
+    public PageResult<OrderVO> queryOrderPageByUserId(Long userId, Integer status, Long current, Long size) {
+        LambdaQueryWrapper<FlightOrder> wrapper = new LambdaQueryWrapper<>();
+
+        // 必须传入用户ID
+        if (userId == null) {
+            throw new BusinessException("用户ID不能为空");
+        }
+        wrapper.eq(FlightOrder::getUserId, userId);
+
+        // 可选：按状态筛选
+        if (status != null) {
+            wrapper.eq(FlightOrder::getStatus, status);
+        }
+
+        // 按创建时间倒序
         wrapper.orderByDesc(FlightOrder::getCreateTime);
 
         Page<FlightOrder> page = new Page<>(current, size);
@@ -329,6 +367,44 @@ public class OrderService extends ServiceImpl<FlightOrderMapper, FlightOrder> {
         }
 
         return this.removeById(orderId);
+    }
+
+    /**
+     * 申请退票（已支付订单）
+     * 将订单状态改为已退款，并恢复座位
+     *
+     * @param orderId 订单ID
+     * @return 是否成功
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public boolean refundOrder(Long orderId) {
+        FlightOrder order = this.getById(orderId);
+        if (order == null) {
+            throw new BusinessException("订单不存在");
+        }
+
+        // 只有已支付或已出票的订单才能申请退票
+        if (order.getStatus() != OrderStatusConstant.PAID && order.getStatus() != OrderStatusConstant.TICKETED) {
+            throw new BusinessException("只有已支付或已出票的订单才能申请退票");
+        }
+
+        // 恢复座位库存
+        try {
+            flightFeignClient.restoreSeat(order.getFlightId(), order.getSeatClass());
+            log.info("座位库存恢复成功：orderId={}, flightId={}, seatClass={}", 
+                    orderId, order.getFlightId(), order.getSeatClass());
+        } catch (Exception e) {
+            log.error("恢复座位库存失败", e);
+            throw new BusinessException("退票失败，座位库存恢复失败");
+        }
+
+        // 更新订单状态为已退款
+        int result = baseMapper.updateStatusToRefunded(orderId, LocalDateTime.now());
+        if (result > 0) {
+            log.info("退票申请成功：orderId={}", orderId);
+            return true;
+        }
+        return false;
     }
 
     /**

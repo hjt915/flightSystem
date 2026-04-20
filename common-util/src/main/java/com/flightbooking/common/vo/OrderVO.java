@@ -29,6 +29,9 @@ public class OrderVO implements Serializable {
     @ApiModelProperty("订单号")
     private String orderNo;
 
+    @ApiModelProperty("用户ID")
+    private Long userId;
+
     @ApiModelProperty("航班号")
     private String flightNo;
 
