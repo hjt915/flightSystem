@@ -25,7 +25,7 @@ public interface FlightOrderMapper extends BaseMapper<FlightOrder> {
      * @param payTime 支付时间
      * @return 影响行数
      */
-    @Update("UPDATE flight_order SET status = 1, pay_time = #{payTime}, update_time = NOW() " +
+    @Update("UPDATE orders SET status = 1, pay_time = #{payTime}, update_time = NOW() " +
             "WHERE id = #{orderId} AND status = 0")
     int updateStatusToPaid(@Param("orderId") Long orderId, @Param("payTime") LocalDateTime payTime);
 
@@ -35,7 +35,7 @@ public interface FlightOrderMapper extends BaseMapper<FlightOrder> {
      * @param orderId 订单ID
      * @return 影响行数
      */
-    @Update("UPDATE flight_order SET status = 3, update_time = NOW() " +
+    @Update("UPDATE orders SET status = 3, update_time = NOW() " +
             "WHERE id = #{orderId} AND status = 0")
     int updateStatusToCancelled(@Param("orderId") Long orderId);
 
@@ -46,7 +46,7 @@ public interface FlightOrderMapper extends BaseMapper<FlightOrder> {
      * @param refundTime 退款时间
      * @return 影响行数
      */
-    @Update("UPDATE flight_order SET status = 4, update_time = NOW() " +
+    @Update("UPDATE orders SET status = 4, update_time = NOW() " +
             "WHERE id = #{orderId} AND status IN (1, 2)")
     int updateStatusToRefunded(@Param("orderId") Long orderId, @Param("refundTime") LocalDateTime refundTime);
 
@@ -56,6 +56,6 @@ public interface FlightOrderMapper extends BaseMapper<FlightOrder> {
      * @param orderNo 订单号
      * @return 订单信息
      */
-    @Select("SELECT * FROM flight_order WHERE order_no = #{orderNo}")
+    @Select("SELECT * FROM orders WHERE order_no = #{orderNo}")
     FlightOrder selectByOrderNo(@Param("orderNo") String orderNo);
 }

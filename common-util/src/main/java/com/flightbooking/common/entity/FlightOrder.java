@@ -21,7 +21,7 @@ import java.time.LocalTime;
  * @since 1.0.0
  */
 @Data
-@TableName("flight_order")
+@TableName("orders")
 @ApiModel("机票订单实体")
 public class FlightOrder implements Serializable {
 
