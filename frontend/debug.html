@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>调试页面 - 诊断问题</title>
+    <style>
+        body {
+            font-family: 'Microsoft YaHei', Arial, sans-serif;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .info-box {
+            background: white;
+            padding: 20px;
+            margin: 20px 0;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        h2 { color: #333; border-bottom: 2px solid #667eea; padding-bottom: 10px; }
+        .info-item {
+            margin: 10px 0;
+            padding: 10px;
+            background: #f8f9fa;
+            border-left: 4px solid #667eea;
+        }
+        .label { font-weight: bold; color: #555; }
+        .value { color: #667eea; font-family: monospace; }
+        .error { color: #dc3545; }
+        .success { color: #28a745; }
+        button {
+            padding: 10px 20px;
+            margin: 5px;
+            border: none;
+            border-radius: 5px;
+            background: #667eea;
+            color: white;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        button:hover { background: #5568d3; }
+        button.danger { background: #dc3545; }
+        button.danger:hover { background: #c82333; }
+    </style>
+</head>
+<body>
+    <h1>🔧 系统诊断页面</h1>
+    
+    <div class="info-box">
+        <h2>1. 当前页面信息</h2>
+        <div class="info-item">
+            <span class="label">当前URL：</span>
+            <span class="value" id="currentUrl"></span>
+        </div>
+        <div class="info-item">
+            <span class="label">页面标题：</span>
+            <span class="value" id="pageTitle"></span>
+        </div>
+    </div>
+
+    <div class="info-box">
+        <h2>2. 登录状态</h2>
+        <div class="info-item">
+            <span class="label">是否已登录：</span>
+            <span class="value" id="loginStatus"></span>
+        </div>
+        <div class="info-item">
+            <span class="label">用户信息：</span>
+            <span class="value" id="userInfo"></span>
+        </div>
+    </div>
+
+    <div class="info-box">
+        <h2>3. 快速操作</h2>
+        <button onclick="clearAndGoLogin()">清除缓存并跳转登录页</button>
+        <button onclick="goIndex()">跳转到首页</button>
+        <button onclick="goLogin()">直接跳转登录页</button>
+        <button class="danger" onclick="clearAll()">⚠️ 清除所有缓存</button>
+    </div>
+
+    <div class="info-box">
+        <h2>4. 浏览器存储</h2>
+        <div class="info-item">
+            <span class="label">localStorage 内容：</span>
+            <pre id="localStorageContent"></pre>
+        </div>
+    </div>
+
+    <script>
+        // 显示当前信息
+        document.getElementById('currentUrl').textContent = window.location.href;
+        document.getElementById('pageTitle').textContent = document.title;
+
+        // 检查登录状态
+        const userStr = localStorage.getItem('currentUser');
+        if (userStr) {
+            document.getElementById('loginStatus').textContent = '✅ 已登录';
+            document.getElementById('loginStatus').className = 'value success';
+            try {
+                const user = JSON.parse(userStr);
+                document.getElementById('userInfo').textContent = JSON.stringify(user, null, 2);
+            } catch (e) {
+                document.getElementById('userInfo').textContent = '解析失败: ' + userStr;
+            }
+        } else {
+            document.getElementById('loginStatus').textContent = '❌ 未登录';
+            document.getElementById('loginStatus').className = 'value error';
+            document.getElementById('userInfo').textContent = '无';
+        }
+
+        // 显示 localStorage
+        document.getElementById('localStorageContent').textContent = 
+            JSON.stringify(localStorage, null, 2);
+
+        // 操作函数
+        function clearAndGoLogin() {
+            localStorage.clear();
+            alert('缓存已清除，即将跳转到登录页');
+            window.location.href = 'login.html';
+        }
+
+        function goIndex() {
+            window.location.href = 'index.html';
+        }
+
+        function goLogin() {
+            window.location.href = 'login.html';
+        }
+
+        function clearAll() {
+            if (confirm('确定要清除所有缓存吗？')) {
+                localStorage.clear();
+                sessionStorage.clear();
+                alert('所有缓存已清除，请刷新页面');
+                location.reload();
+            }
+        }
+    </script>
+</body>
+</html>

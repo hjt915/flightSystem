@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>外部航班数据同步测试</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Microsoft YaHei', Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            padding: 20px;
+            min-height: 100vh;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+            padding: 30px;
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 10px;
+            text-align: center;
+        }
+
+        .subtitle {
+            color: #666;
+            text-align: center;
+            margin-bottom: 30px;
+            font-size: 14px;
+        }
+
+        .section {
+            margin-bottom: 30px;
+            padding: 20px;
+            background: #f8f9fa;
+            border-radius: 8px;
+        }
+
+        .section h2 {
+            color: #667eea;
+            margin-bottom: 15px;
+            font-size: 18px;
+        }
+
+        .form-group {
+            margin-bottom: 15px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 5px;
+            color: #555;
+            font-weight: bold;
+        }
+
+        input, select {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            font-size: 14px;
+        }
+
+        input:focus, select:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .btn {
+            padding: 12px 24px;
+            border: none;
+            border-radius: 5px;
+            font-size: 14px;
+            cursor: pointer;
+            transition: all 0.3s;
+            margin-right: 10px;
+            margin-bottom: 10px;
+        }
+
+        .btn-primary {
+            background: #667eea;
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: #5568d3;
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn-success {
+            background: #28a745;
+            color: white;
+        }
+
+        .btn-success:hover {
+            background: #218838;
+        }
+
+        .btn-info {
+            background: #17a2b8;
+            color: white;
+        }
+
+        .btn-info:hover {
+            background: #138496;
+        }
+
+        .result {
+            margin-top: 20px;
+            padding: 15px;
+            background: white;
+            border-left: 4px solid #667eea;
+            border-radius: 5px;
+            display: none;
+        }
+
+        .result.show {
+            display: block;
+        }
+
+        .result h3 {
+            color: #333;
+            margin-bottom: 10px;
+        }
+
+        .result pre {
+            background: #f4f4f4;
+            padding: 15px;
+            border-radius: 5px;
+            overflow-x: auto;
+            font-size: 13px;
+        }
+
+        .status {
+            display: inline-block;
+            padding: 5px 10px;
+            border-radius: 3px;
+            font-size: 12px;
+            font-weight: bold;
+        }
+
+        .status.success {
+            background: #d4edda;
+            color: #155724;
+        }
+
+        .status.error {
+            background: #f8d7da;
+            color: #721c24;
+        }
+
+        .info-box {
+            background: #e7f3ff;
+            border-left: 4px solid #2196F3;
+            padding: 15px;
+            margin-bottom: 20px;
+            border-radius: 5px;
+        }
+
+        .info-box h3 {
+            color: #1976D2;
+            margin-bottom: 10px;
+        }
+
+        .info-box ul {
+            margin-left: 20px;
+            color: #555;
+        }
+
+        .info-box li {
+            margin-bottom: 5px;
+        }
+
+        .grid-2 {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+        }
+
+        @media (max-width: 768px) {
+            .grid-2 {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>✈️ 外部航班数据同步测试</h1>
+        <p class="subtitle">从携程等第三方API动态获取航班数据并同步到本地数据库</p>
+
+        <div class="info-box">
+            <h3>📋 功能说明</h3>
+            <ul>
+                <li><strong>模拟数据模式</strong>：系统默认使用模拟数据，无需配置即可测试</li>
+                <li><strong>真实API模式</strong>：需要配置携程等第三方API密钥</li>
+                <li><strong>手动同步</strong>：按需同步指定航线的航班数据</li>
+                <li><strong>批量同步</strong>：一键同步所有热门航线未来7天的航班</li>
+                <li><strong>定时同步</strong>：后台自动定时更新航班数据</li>
+            </ul>
+        </div>
+
+        <div class="section">
+            <h2>🔧 配置信息</h2>
+            <div class="grid-2">
+                <div class="form-group">
+                    <label>API数据源：</label>
+                    <select id="provider">
+                        <option value="mock">模拟数据（默认）</option>
+                        <option value="ctrip">携程API</option>
+                        <option value="feizhu">飞猪API</option>
+                        <option value="variflight">航班管家API</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>自动同步：</label>
+                    <select id="autoSync">
+                        <option value="false">关闭</option>
+                        <option value="true">开启</option>
+                    </select>
+                </div>
+            </div>
+            <button class="btn btn-info" onclick="testConnection()">🔍 测试API连接</button>
+        </div>
+
+        <div class="section">
+            <h2>📍 手动同步指定航线</h2>
+            <div class="grid-2">
+                <div class="form-group">
+                    <label>出发城市：</label>
+                    <input type="text" id="departureCity" placeholder="例如：北京" value="北京">
+                </div>
+                <div class="form-group">
+                    <label>到达城市：</label>
+                    <input type="text" id="arrivalCity" placeholder="例如：上海" value="上海">
+                </div>
+            </div>
+            <div class="form-group">
+                <label>航班日期：</label>
+                <input type="date" id="flightDate">
+            </div>
+            <button class="btn btn-primary" onclick="syncSingleRoute()">🔄 同步该航线</button>
+            <div id="singleResult" class="result"></div>
+        </div>
+
+        <div class="section">
+            <h2>🚀 批量同步热门航线</h2>
+            <p style="color: #666; margin-bottom: 15px;">
+                同步以下航线未来7天的航班数据：北京↔上海、北京↔广州、北京↔深圳、上海↔深圳
+            </p>
+            <button class="btn btn-success" onclick="syncPopularRoutes()">⚡ 批量同步热门航线</button>
+            <div id="batchResult" class="result"></div>
+        </div>
+
+        <div class="section">
+            <h2>📊 查询同步后的航班</h2>
+            <div class="grid-2">
+                <div class="form-group">
+                    <label>出发城市：</label>
+                    <input type="text" id="queryDeparture" placeholder="例如：北京" value="北京">
+                </div>
+                <div class="form-group">
+                    <label>到达城市：</label>
+                    <input type="text" id="queryArrival" placeholder="例如：上海" value="上海">
+                </div>
+            </div>
+            <div class="form-group">
+                <label>航班日期：</label>
+                <input type="date" id="queryDate">
+            </div>
+            <button class="btn btn-primary" onclick="queryFlights()">🔍 查询航班</button>
+            <div id="queryResult" class="result"></div>
+        </div>
+
+        <div class="section">
+            <h2>📝 使用说明</h2>
+            <div class="info-box">
+                <h3>快速开始</h3>
+                <ul>
+                    <li>第一步：选择"模拟数据"模式，点击"测试API连接"</li>
+                    <li>第二步：点击"批量同步热门航线"，等待同步完成</li>
+                    <li>第三步：使用"查询航班"功能查看同步后的数据</li>
+                </ul>
+            </div>
+            <div class="info-box">
+                <h3>接入真实携程API</h3>
+                <ul>
+                    <li>1. 访问 <a href="https://open.ctrip.com/" target="_blank">携程开放平台</a> 注册开发者账号</li>
+                    <li>2. 创建应用并获取API Key和Secret</li>
+                    <li>3. 修改 application.yml 配置文件</li>
+                    <li>4. 将 provider 改为 "ctrip"</li>
+                    <li>5. 填写真实的 base-url、api-key、api-secret</li>
+                    <li>6. 重启服务后即可使用真实数据</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = 'http://localhost:8081';
+
+        // 设置默认日期为明天
+        window.onload = function() {
+            const tomorrow = new Date();
+            tomorrow.setDate(tomorrow.getDate() + 1);
+            const dateStr = tomorrow.toISOString().split('T')[0];
+            document.getElementById('flightDate').value = dateStr;
+            document.getElementById('queryDate').value = dateStr;
+        };
+
+        // 测试API连接
+        async function testConnection() {
+            const resultDiv = document.getElementById('singleResult');
+            resultDiv.innerHTML = '<h3>测试中...</h3>';
+            resultDiv.classList.add('show');
+
+            try {
+                const response = await fetch(`${API_BASE}/flight/airlines`);
+                const data = await response.json();
+                
+                resultDiv.innerHTML = `
+                    <h3>连接测试结果</h3>
+                    <div class="status ${data.code === 200 ? 'success' : 'error'}">
+                        ${data.code === 200 ? '✅ 服务正常运行' : '❌ 服务异常'}
+                    </div>
+                    <p>航空公司数量：${data.data ? data.data.length : 0}</p>
+                    <pre>${JSON.stringify(data, null, 2)}</pre>
+                `;
+            } catch (error) {
+                resultDiv.innerHTML = `
+                    <h3>连接测试失败</h3>
+                    <div class="status error">❌ 无法连接到服务</div>
+                    <p>错误：${error.message}</p>
+                    <p>请确保 flight-service 已启动（端口8081）</p>
+                `;
+            }
+        }
+
+        // 同步单个航线
+        async function syncSingleRoute() {
+            const departureCity = document.getElementById('departureCity').value;
+            const arrivalCity = document.getElementById('arrivalCity').value;
+            const flightDate = document.getElementById('flightDate').value;
+
+            if (!departureCity || !arrivalCity || !flightDate) {
+                alert('请填写完整信息');
+                return;
+            }
+
+            const resultDiv = document.getElementById('singleResult');
+            resultDiv.innerHTML = '<h3>同步中...</h3>';
+            resultDiv.classList.add('show');
+
+            try {
+                const response = await fetch(`${API_BASE}/flight/syncFlights?departureCity=${departureCity}&arrivalCity=${arrivalCity}&flightDate=${flightDate}`, {
+                    method: 'POST'
+                });
+                const data = await response.json();
+
+                resultDiv.innerHTML = `
+                    <h3>同步结果</h3>
+                    <div class="status ${data.code === 200 ? 'success' : 'error'}">
+                        ${data.code === 200 ? '✅ 同步成功' : '❌ 同步失败'}
+                    </div>
+                    <p>${data.message}</p>
+                    <pre>${JSON.stringify(data, null, 2)}</pre>
+                `;
+            } catch (error) {
+                resultDiv.innerHTML = `
+                    <h3>同步失败</h3>
+                    <div class="status error">❌ 请求失败</div>
+                    <p>错误：${error.message}</p>
+                `;
+            }
+        }
+
+        // 批量同步热门航线
+        async function syncPopularRoutes() {
+            const resultDiv = document.getElementById('batchResult');
+            resultDiv.innerHTML = '<h3>批量同步中，请稍候...</h3>';
+            resultDiv.classList.add('show');
+
+            try {
+                const response = await fetch(`${API_BASE}/flight/syncPopularRoutes`, {
+                    method: 'POST'
+                });
+                const data = await response.json();
+
+                resultDiv.innerHTML = `
+                    <h3>批量同步结果</h3>
+                    <div class="status ${data.code === 200 ? 'success' : 'error'}">
+                        ${data.code === 200 ? '✅ 批量同步成功' : '❌ 批量同步失败'}
+                    </div>
+                    <p>${data.message}</p>
+                    <pre>${JSON.stringify(data, null, 2)}</pre>
+                `;
+            } catch (error) {
+                resultDiv.innerHTML = `
+                    <h3>批量同步失败</h3>
+                    <div class="status error">❌ 请求失败</div>
+                    <p>错误：${error.message}</p>
+                `;
+            }
+        }
+
+        // 查询航班
+        async function queryFlights() {
+            const departureCity = document.getElementById('queryDeparture').value;
+            const arrivalCity = document.getElementById('queryArrival').value;
+            const flightDate = document.getElementById('queryDate').value;
+
+            if (!departureCity || !arrivalCity || !flightDate) {
+                alert('请填写完整信息');
+                return;
+            }
+
+            const resultDiv = document.getElementById('queryResult');
+            resultDiv.innerHTML = '<h3>查询中...</h3>';
+            resultDiv.classList.add('show');
+
+            try {
+                const response = await fetch(`${API_BASE}/flight/query`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        departureCity: departureCity,
+                        arrivalCity: arrivalCity,
+                        flightDate: flightDate,
+                        current: 1,
+                        size: 20
+                    })
+                });
+                const data = await response.json();
+
+                if (data.code === 200 && data.data && data.data.records) {
+                    const flights = data.data.records;
+                    let html = `
+                        <h3>查询结果</h3>
+                        <div class="status success">✅ 查询成功，共 ${data.data.total} 个航班</div>
+                        <div style="margin-top: 15px;">
+                    `;
+
+                    flights.forEach((flight, index) => {
+                        html += `
+                            <div style="padding: 15px; margin-bottom: 10px; background: #f8f9fa; border-radius: 5px;">
+                                <strong>${index + 1}. ${flight.flightNo}</strong> - ${flight.airline}<br>
+                                <span style="color: #666;">
+                                    ${flight.departureCity} ${flight.departureTime} → ${flight.arrivalCity} ${flight.arrivalTime}
+                                </span><br>
+                                <span style="color: #667eea;">
+                                    经济舱: ¥${flight.economyPrice} | 
+                                    商务舱: ¥${flight.businessPrice} | 
+                                    头等舱: ¥${flight.firstPrice}
+                                </span><br>
+                                <span style="font-size: 12px; color: #999;">
+                                    剩余座位: 经济${flight.economyRemain} | 商务${flight.businessRemain} | 头等${flight.firstRemain}
+                                </span>
+                            </div>
+                        `;
+                    });
+
+                    html += '</div>';
+                    resultDiv.innerHTML = html;
+                } else {
+                    resultDiv.innerHTML = `
+                        <h3>查询结果</h3>
+                        <div class="status error">❌ 查询失败</div>
+                        <p>${data.message || '未知错误'}</p>
+                        <pre>${JSON.stringify(data, null, 2)}</pre>
+                    `;
+                }
+            } catch (error) {
+                resultDiv.innerHTML = `
+                    <h3>查询失败</h3>
+                    <div class="status error">❌ 请求失败</div>
+                    <p>错误：${error.message}</p>
+                `;
+            }
+        }
+    </script>
+</body>
+</html>
