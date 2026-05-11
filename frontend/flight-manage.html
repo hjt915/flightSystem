@@ -15,10 +15,12 @@
                 <h1>中国悦航系统</h1>
             </div>
             <div class="nav">
-                <button class="primary" onclick="location.href='index.html'">航班查询</button>
-                <button class="secondary">航班管理</button>
-                <button class="secondary" onclick="location.href='orders.html'">订单管理</button>
-                <button class="secondary" onclick="logout()">退出登录</button>
+                <button id="btnFlightQuery" onclick="location.href='index.html'">航班查询</button>
+                <button id="btnFlightManage" class="active">航班管理</button>
+                <button id="btnPriceManage" class="hidden" onclick="location.href='price-manage.html'">价格管理</button>
+                <button id="btnOrders" onclick="location.href='orders.html'">订单管理</button>
+                <button id="btnLogin" class="hidden" onclick="location.href='login.html'">登录</button>
+                <button id="btnLogout" onclick="logout()">退出登录</button>
             </div>
         </div>
 
@@ -34,7 +36,9 @@
                         <th>航线</th>
                         <th>日期</th>
                         <th>时间</th>
-                        <th>基础价格</th>
+                        <th>经济舱价格</th>
+                        <th>商务舱价格</th>
+                        <th>头等舱价格</th>
                         <th>状态</th>
                         <th>操作</th>
                     </tr>
@@ -116,6 +120,9 @@
             // 路由守卫：需要管理员权限
             if (!requireAdmin()) return;
 
+            // 更新导航栏状态
+            updateNavStatus();
+
             loadFlightManageList();
         });
 
@@ -147,26 +154,64 @@
                         return;
                     }
 
-                    tbody.innerHTML = flights.map(flight => `
+                    tbody.innerHTML = flights.map(flight => {
+                        const basePrice = parseFloat(flight.basePrice) || 0;
+                        const economyPrice = parseFloat(flight.economyPrice) || basePrice;
+                        const businessPrice = parseFloat(flight.businessPrice) || (basePrice * 2);
+                        const firstPrice = parseFloat(flight.firstPrice) || (basePrice * 4);
+                        
+                        return `
                         <tr>
                             <td>${flight.flightNo}</td>
                             <td>${flight.airline}</td>
                             <td>${flight.departureCity} → ${flight.arrivalCity}</td>
                             <td>${flight.flightDate}</td>
                             <td>${flight.departureTime} - ${flight.arrivalTime}</td>
-                            <td>¥${flight.basePrice}</td>
-                            <td><span class="badge ${flight.status === 1 ? 'badge-success' : 'badge-danger'}">${flight.statusDesc}</span></td>
+                            <td><strong style="color: #28a745;">¥${economyPrice.toFixed(2)}</strong></td>
+                            <td><strong style="color: #007bff;">¥${businessPrice.toFixed(2)}</strong></td>
+                            <td><strong style="color: #6f42c1;">¥${firstPrice.toFixed(2)}</strong></td>
+                            <td><span class="badge ${flight.status === 1 ? 'badge-success' : 'badge-danger'}">${flight.statusDesc || (flight.status === 1 ? '正常' : '停用')}</span></td>
                             <td>
+                                <button class="btn btn-primary btn-sm" onclick="viewFlightDetail(${flight.id})">查看</button>
                                 <button class="btn btn-danger btn-sm" onclick="deleteFlight(${flight.id})">删除</button>
                             </td>
                         </tr>
-                    `).join('');
+                        `;
+                    }).join('');
                 } else {
                     alert('加载航班列表失败：' + (data.message || '未知错误'));
                 }
             } catch (error) {
                 console.error('加载航班列表失败', error);
                 alert('加载航班列表失败，请检查后端服务是否启动');
+            }
+        }
+
+        // 查看航班详情
+        async function viewFlightDetail(flightId) {
+            try {
+                const response = await fetch(`${API_BASE}/flight/flight/${flightId}`);
+                const data = await response.json();
+
+                if (data.code === 200) {
+                    const flight = data.data;
+                    const basePrice = parseFloat(flight.basePrice) || 0;
+                    alert(`航班详情：
+                    
+航班号：${flight.flightNo}
+航空公司：${flight.airline}
+航线：${flight.departureCity} → ${flight.arrivalCity}
+日期：${flight.flightDate}
+时间：${flight.departureTime} - ${flight.arrivalTime}
+机型：${flight.aircraftType || '-'}
+基础价格：¥${basePrice.toFixed(2)}
+经济舱座位：${flight.economySeats}
+商务舱座位：${flight.businessSeats}
+头等舱座位：${flight.firstSeats}
+状态：${flight.status === 1 ? '正常' : '停用'}`);
+                }
+            } catch (error) {
+                alert('获取航班详情失败');
             }
         }
 

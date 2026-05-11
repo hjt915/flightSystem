@@ -5,6 +5,18 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>价格管理 - 中国悦航系统</title>
     <link rel="stylesheet" href="css/styles.css">
+    <style>
+        .price-input {
+            width: 100px;
+            padding: 5px;
+            border: 1px solid #ddd;
+            border-radius: 3px;
+        }
+        .btn-sm {
+            padding: 5px 10px;
+            font-size: 12px;
+        }
+    </style>
 </head>
 <body>
     <div class="container">
@@ -15,33 +27,232 @@
                 <h1>中国悦航系统</h1>
             </div>
             <div class="nav">
-                <button class="primary" onclick="location.href='index.html'">航班查询</button>
-                <button class="secondary" onclick="location.href='flight-manage.html'">航班管理</button>
-                <button class="secondary" onclick="location.href='orders.html'">订单管理</button>
-                <button class="secondary">价格管理</button>
-                <button class="secondary" onclick="logout()">退出登录</button>
+                <button id="btnFlightQuery" onclick="location.href='index.html'">航班查询</button>
+                <button id="btnFlightManage" class="hidden" onclick="location.href='flight-manage.html'">航班管理</button>
+                <button id="btnPriceManage" class="active">价格管理</button>
+                <button id="btnOrders" onclick="location.href='orders.html'">订单管理</button>
+                <button id="btnLogin" class="hidden" onclick="location.href='login.html'">登录</button>
+                <button id="btnLogout" onclick="logout()">退出登录</button>
             </div>
         </div>
 
         <!-- 价格管理页面 -->
         <div class="card">
             <h2>价格管理</h2>
-            <p style="color: #666; margin-bottom: 20px;">请先在航班查询页面选择航班进行价格设置</p>
-            <div class="alert alert-info">
-                <strong>提示：</strong>价格管理功能用于设置航班的动态价格折扣。
-                <br>经济舱、商务舱、头等舱可以分别设置不同的折扣系数。
-                <br>例如：经济舱折扣0.8表示经济舱价格为基准价格的80%。
+            <p style="color: #666; margin-bottom: 20px;">设置航班的基础价格和各舱位折扣系数</p>
+            
+            <div class="form-row" style="margin-bottom: 20px;">
+                <div class="form-group">
+                    <label>航班号</label>
+                    <input type="text" id="searchFlightNo" placeholder="输入航班号搜索">
+                </div>
+                <div class="form-group">
+                    <label>航班日期</label>
+                    <input type="date" id="searchFlightDate">
+                </div>
+                <div class="form-group">
+                    <label>&nbsp;</label>
+                    <button class="btn btn-primary" onclick="loadFlightPriceList()">查询</button>
+                </div>
             </div>
+
+            <table>
+                <thead>
+                    <tr>
+                        <th>航班号</th>
+                        <th>航线</th>
+                        <th>日期</th>
+                        <th>基础价格</th>
+                        <th>经济舱折扣</th>
+                        <th>商务舱折扣</th>
+                        <th>头等舱折扣</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody id="flightPriceList">
+                    <tr>
+                        <td colspan="8" class="text-center">请输入查询条件搜索航班</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- 修改价格模态框 -->
+    <div id="editPriceModal" class="modal">
+        <div class="modal-content" style="max-width: 500px;">
+            <div class="modal-header">
+                <h3>修改航班价格</h3>
+                <span class="close-btn" onclick="closeModal('editPriceModal')">&times;</span>
+            </div>
+            <div id="editPriceError" class="alert alert-error hidden"></div>
+            
+            <div class="form-group">
+                <label>航班信息</label>
+                <input type="text" id="editFlightInfo" readonly style="background: #f5f5f5;">
+            </div>
+            
+            <div class="form-group">
+                <label>基础价格（元）</label>
+                <input type="number" id="editBasePrice" step="0.01" min="0">
+            </div>
+            
+            <div class="form-row">
+                <div class="form-group">
+                    <label>经济舱折扣</label>
+                    <input type="number" id="editEconomyDiscount" step="0.01" min="0" max="10" value="1.0">
+                    <small style="color: #666;">例如：0.8表示8折</small>
+                </div>
+                <div class="form-group">
+                    <label>商务舱折扣</label>
+                    <input type="number" id="editBusinessDiscount" step="0.01" min="0" max="10" value="2.0">
+                    <small style="color: #666;">例如：2.0表示2倍</small>
+                </div>
+                <div class="form-group">
+                    <label>头等舱折扣</label>
+                    <input type="number" id="editFirstDiscount" step="0.01" min="0" max="10" value="4.0">
+                    <small style="color: #666;">例如：4.0表示4倍</small>
+                </div>
+            </div>
+            
+            <button class="btn btn-primary" style="width: 100%;" onclick="submitPriceUpdate()">保存修改</button>
         </div>
     </div>
 
     <script src="js/utils.js"></script>
     <script>
+        let currentFlightId = null;
+
         // 页面初始化
         document.addEventListener('DOMContentLoaded', function() {
             // 路由守卫：需要管理员权限
             if (!requireAdmin()) return;
+
+            // 更新导航栏状态
+            updateNavStatus();
+            
+            // 设置默认日期为明天
+            const tomorrow = new Date();
+            tomorrow.setDate(tomorrow.getDate() + 1);
+            document.getElementById('searchFlightDate').value = tomorrow.toISOString().split('T')[0];
         });
+
+        // 加载航班价格列表
+        async function loadFlightPriceList() {
+            const flightNo = document.getElementById('searchFlightNo').value;
+            const flightDate = document.getElementById('searchFlightDate').value;
+            
+            if (!flightNo && !flightDate) {
+                alert('请输入至少一个查询条件');
+                return;
+            }
+
+            const queryDTO = {
+                current: 1,
+                size: 100
+            };
+            
+            if (flightNo) queryDTO.flightNo = flightNo;
+            if (flightDate) queryDTO.flightDate = flightDate;
+
+            try {
+                const response = await fetch(`${API_BASE}/flight/flight/query`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(queryDTO)
+                });
+
+                const data = await response.json();
+
+                if (data.code === 200) {
+                    const flights = data.data.records;
+                    renderFlightPriceList(flights);
+                } else {
+                    alert('查询失败：' + (data.message || '未知错误'));
+                }
+            } catch (error) {
+                console.error('查询失败', error);
+                alert('查询失败，请检查后端服务');
+            }
+        }
+
+        // 渲染航班价格列表
+        function renderFlightPriceList(flights) {
+            const tbody = document.getElementById('flightPriceList');
+
+            if (!flights || flights.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="8" class="text-center">暂无符合条件的航班</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = flights.map(flight => {
+                const basePrice = parseFloat(flight.basePrice) || 0;
+                const economyPrice = parseFloat(flight.economyPrice) || basePrice;
+                const businessPrice = parseFloat(flight.businessPrice) || (basePrice * 2);
+                const firstPrice = parseFloat(flight.firstPrice) || (basePrice * 4);
+                
+                const economyDiscount = basePrice > 0 ? (economyPrice / basePrice).toFixed(2) : '1.00';
+                const businessDiscount = basePrice > 0 ? (businessPrice / basePrice).toFixed(2) : '2.00';
+                const firstDiscount = basePrice > 0 ? (firstPrice / basePrice).toFixed(2) : '4.00';
+
+                return `
+                    <tr>
+                        <td>${flight.flightNo}</td>
+                        <td>${flight.departureCity} → ${flight.arrivalCity}</td>
+                        <td>${flight.flightDate}</td>
+                        <td><strong>¥${basePrice.toFixed(2)}</strong></td>
+                        <td>${economyDiscount}</td>
+                        <td>${businessDiscount}</td>
+                        <td>${firstDiscount}</td>
+                        <td>
+                            <button class="btn btn-primary btn-sm" onclick="showEditPriceModal(${flight.id}, '${flight.flightNo}', '${flight.departureCity}→${flight.arrivalCity}', ${basePrice})">修改价格</button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        // 显示修改价格模态框
+        function showEditPriceModal(flightId, flightNo, route, basePrice) {
+            currentFlightId = flightId;
+            document.getElementById('editFlightInfo').value = `${flightNo} ${route}`;
+            document.getElementById('editBasePrice').value = basePrice;
+            document.getElementById('editPriceModal').style.display = 'flex';
+        }
+
+        // 提交价格修改
+        async function submitPriceUpdate() {
+            const basePrice = parseFloat(document.getElementById('editBasePrice').value);
+            const economyDiscount = parseFloat(document.getElementById('editEconomyDiscount').value);
+            const businessDiscount = parseFloat(document.getElementById('editBusinessDiscount').value);
+            const firstDiscount = parseFloat(document.getElementById('editFirstDiscount').value);
+
+            if (!basePrice || basePrice <= 0) {
+                alert('请输入有效的基础价格');
+                return;
+            }
+
+            try {
+                // 这里需要调用后端API更新价格
+                // 目前先显示提示
+                alert('价格修改功能需要后端API支持\n\n基础价格：¥' + basePrice.toFixed(2) + 
+                      '\n经济舱折扣：' + economyDiscount + 
+                      '\n商务舱折扣：' + businessDiscount + 
+                      '\n头等舱折扣：' + firstDiscount);
+                
+                closeModal('editPriceModal');
+                loadFlightPriceList();
+            } catch (error) {
+                alert('修改失败：' + error.message);
+            }
+        }
+
+        // 点击模态框外部关闭
+        window.onclick = function(event) {
+            if (event.target.classList.contains('modal')) {
+                event.target.style.display = 'none';
+            }
+        }
     </script>
 </body>
 </html>

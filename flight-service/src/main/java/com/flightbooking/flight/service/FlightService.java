@@ -437,6 +437,9 @@ public class FlightService extends ServiceImpl<FlightMapper, Flight> {
         // 获取基础价格
         BigDecimal basePrice = flight.getBasePrice() != null ? flight.getBasePrice() : BigDecimal.ZERO;
         
+        // 设置基础价格到VO
+        vo.setBasePrice(basePrice);
+        
         // 查询该航班当日的动态价格
         if (flight.getFlightDate() != null) {
             LambdaQueryWrapper<FlightPrice> priceWrapper = new LambdaQueryWrapper<>();
@@ -486,6 +489,9 @@ public class FlightService extends ServiceImpl<FlightMapper, Flight> {
         
         // 获取基础价格
         BigDecimal basePrice = flight.getBasePrice() != null ? flight.getBasePrice() : BigDecimal.ZERO;
+        
+        // 设置基础价格到VO
+        vo.setBasePrice(basePrice);
         
         // 查询该航班在目标日期的动态价格
         LambdaQueryWrapper<FlightPrice> priceWrapper = new LambdaQueryWrapper<>();

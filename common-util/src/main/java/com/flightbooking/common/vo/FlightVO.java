@@ -55,6 +55,9 @@ public class FlightVO implements Serializable {
     @ApiModelProperty("机型")
     private String aircraftType;
 
+    @ApiModelProperty("基础价格（经济舱原价）")
+    private BigDecimal basePrice;
+
     @ApiModelProperty("经济舱价格")
     private BigDecimal economyPrice;
 

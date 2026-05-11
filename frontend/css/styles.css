@@ -76,21 +76,20 @@ body::before {
     transition: all 0.3s;
 }
 
-.nav button.primary {
+/* 当前页面激活状态 - 蓝色 */
+.nav button.active {
     background: #667eea;
     color: white;
+    font-weight: bold;
 }
 
-.nav button.primary:hover {
-    background: #5568d3;
-}
-
-.nav button.secondary {
+/* 其他页面 - 灰色 */
+.nav button:not(.active) {
     background: #f0f0f0;
-    color: #333;
+    color: #666;
 }
 
-.nav button.secondary:hover {
+.nav button:not(.active):hover {
     background: #e0e0e0;
 }
 

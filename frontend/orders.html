@@ -15,9 +15,12 @@
                 <h1>中国悦航系统</h1>
             </div>
             <div class="nav">
-                <button class="primary" onclick="location.href='index.html'">航班查询</button>
-                <button class="secondary" id="btnOrders">订单管理</button>
-                <button class="secondary" onclick="logout()">退出登录</button>
+                <button id="btnFlightQuery" onclick="location.href='index.html'">航班查询</button>
+                <button id="btnFlightManage" class="hidden" onclick="location.href='flight-manage.html'">航班管理</button>
+                <button id="btnPriceManage" class="hidden" onclick="location.href='price-manage.html'">价格管理</button>
+                <button id="btnOrders" class="active">订单管理</button>
+                <button id="btnLogin" class="hidden" onclick="location.href='login.html'">登录</button>
+                <button id="btnLogout" onclick="logout()">退出登录</button>
             </div>
         </div>
 
@@ -74,15 +77,16 @@
             // 路由守卫：需要登录
             if (!requireAuth()) return;
 
+            // 更新导航栏状态
+            updateNavStatus();
+
             const user = getCurrentUser();
             
-            // 根据用户角色设置页面标题和显示管理按钮
+            // 根据用户角色设置页面标题
             if (isAdmin()) {
                 document.getElementById('pageTitle').textContent = '订单管理';
-                document.getElementById('btnOrders').textContent = '订单管理';
             } else {
                 document.getElementById('pageTitle').textContent = '我的订单';
-                document.getElementById('btnOrders').textContent = '我的订单';
             }
 
             loadOrders();

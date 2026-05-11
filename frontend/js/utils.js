@@ -370,6 +370,46 @@ async function loadAirlines(selectId) {
 }
 
 /**
+ * 更新导航栏状态（根据登录状态和用户角色）
+ */
+function updateNavStatus() {
+    const user = getCurrentUser();
+    
+    // 获取导航栏元素（使用安全检查）
+    const btnLogin = document.getElementById('btnLogin');
+    const btnLogout = document.getElementById('btnLogout');
+    const btnFlightManage = document.getElementById('btnFlightManage');
+    const btnPriceManage = document.getElementById('btnPriceManage');
+    const btnOrders = document.getElementById('btnOrders');
+    
+    if (user) {
+        // 已登录
+        if (btnLogin) btnLogin.classList.add('hidden');
+        if (btnLogout) btnLogout.classList.remove('hidden');
+        
+        // 根据角色显示不同的导航按钮
+        if (user.role === 'admin') {
+            // 管理员显示航班管理、价格管理
+            if (btnFlightManage) btnFlightManage.classList.remove('hidden');
+            if (btnPriceManage) btnPriceManage.classList.remove('hidden');
+            if (btnOrders) btnOrders.textContent = '订单管理';
+        } else {
+            // 普通用户隐藏管理功能
+            if (btnFlightManage) btnFlightManage.classList.add('hidden');
+            if (btnPriceManage) btnPriceManage.classList.add('hidden');
+            if (btnOrders) btnOrders.textContent = '我的订单';
+        }
+    } else {
+        // 未登录
+        if (btnLogin) btnLogin.classList.remove('hidden');
+        if (btnLogout) btnLogout.classList.add('hidden');
+        if (btnFlightManage) btnFlightManage.classList.add('hidden');
+        if (btnPriceManage) btnPriceManage.classList.add('hidden');
+        if (btnOrders) btnOrders.textContent = '我的订单';
+    }
+}
+
+/**
  * 登出
  */
 async function logout() {
