@@ -10,6 +10,7 @@ import com.flightbooking.common.entity.FlightPrice;
 import com.flightbooking.common.exception.BusinessException;
 import com.flightbooking.common.result.PageResult;
 import com.flightbooking.common.vo.FlightVO;
+import com.flightbooking.common.vo.TransferFlightVO;
 import com.flightbooking.flight.config.RedisDistributedLock;
 import com.flightbooking.flight.mapper.FlightMapper;
 import com.flightbooking.flight.mapper.FlightPriceMapper;
@@ -23,6 +24,7 @@ import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
@@ -135,6 +137,11 @@ public class FlightService extends ServiceImpl<FlightMapper, Flight> {
                 wrapper.like(Flight::getAirline, queryDTO.getAirline());
             }
 
+            // 航班号精确查询条件
+            if (StringUtils.hasText(queryDTO.getFlightNo())) {
+                wrapper.eq(Flight::getFlightNo, queryDTO.getFlightNo());
+            }
+
             // 只查询正常状态的航班
             wrapper.eq(Flight::getStatus, 1);
 
@@ -150,6 +157,19 @@ public class FlightService extends ServiceImpl<FlightMapper, Flight> {
             List<FlightVO> voList = resultPage.getRecords().stream()
                     .map(flight -> convertToVOWithTargetDate(flight, targetDate))
                     .collect(Collectors.toList());
+
+            // 价格区间筛选（在VO转换后按经济舱价格过滤）
+            if (queryDTO.getMinPrice() != null || queryDTO.getMaxPrice() != null) {
+                voList = voList.stream()
+                        .filter(vo -> {
+                            BigDecimal price = vo.getEconomyPrice();
+                            if (price == null) return false;
+                            if (queryDTO.getMinPrice() != null && price.compareTo(queryDTO.getMinPrice()) < 0) return false;
+                            if (queryDTO.getMaxPrice() != null && price.compareTo(queryDTO.getMaxPrice()) > 0) return false;
+                            return true;
+                        })
+                        .collect(Collectors.toList());
+            }
 
             PageResult<FlightVO> result = PageResult.build(
                     resultPage.getCurrent(),
@@ -647,6 +667,9 @@ public class FlightService extends ServiceImpl<FlightMapper, Flight> {
         keyBuilder.append(queryDTO.getArrivalCity()).append("_");
         keyBuilder.append(queryDTO.getFlightDate()).append("_");
         keyBuilder.append(queryDTO.getAirline()).append("_");
+        keyBuilder.append(queryDTO.getFlightNo()).append("_");
+        keyBuilder.append(queryDTO.getMinPrice()).append("_");
+        keyBuilder.append(queryDTO.getMaxPrice()).append("_");
         keyBuilder.append(queryDTO.getCurrent()).append("_");
         keyBuilder.append(queryDTO.getSize());
         return keyBuilder.toString();
@@ -1008,5 +1031,338 @@ public class FlightService extends ServiceImpl<FlightMapper, Flight> {
                 .filter(c -> c.getCityName().equals(city))
                 .flatMap(c -> c.getAirports().stream())
                 .collect(Collectors.toList());
+    }
+    
+    /**
+     * 智能推荐中转航班
+     * 当没有直飞航班时，推荐中转方案
+     *
+     * @param departureCity 出发城市
+     * @param arrivalCity 到达城市
+     * @param flightDate 航班日期
+     * @return 中转航班列表
+     */
+    public List<TransferFlightVO> findTransferFlights(String departureCity, String arrivalCity, LocalDate flightDate) {
+        log.info("查询中转航班：{} -> {}, 日期：{}", departureCity, arrivalCity, flightDate);
+        
+        List<TransferFlightVO> transferFlights = new ArrayList<>();
+        
+        try {
+            // 获取所有城市列表作为潜在的中转城市
+            List<ProvinceDTO> allLocations = getAllLocations();
+            List<String> allCities = allLocations.stream()
+                    .flatMap(p -> p.getCities().stream())
+                    .map(ProvinceDTO.CityDTO::getCityName)
+                    .distinct()
+                    .collect(Collectors.toList());
+            
+            // 遍历所有可能的中转城市
+            for (String transferCity : allCities) {
+                // 跳过出发城市和到达城市
+                if (transferCity.equals(departureCity) || transferCity.equals(arrivalCity)) {
+                    continue;
+                }
+                
+                // 查询第一段航班：出发城市 -> 中转城市
+                // 中转算法使用 queryRouteFlights（仅按航线匹配，不限日期），
+                // 否则数据库日期稀疏会导致几乎无法撮合
+                List<FlightVO> firstLegFlights = queryRouteFlights(departureCity, transferCity, flightDate);
+                
+                if (firstLegFlights.isEmpty()) {
+                    continue;
+                }
+                
+                // 查询第二段航班：中转城市 -> 到达城市
+                List<FlightVO> secondLegFlights = queryRouteFlights(transferCity, arrivalCity, flightDate);
+                
+                if (secondLegFlights.isEmpty()) {
+                    continue;
+                }
+                
+                // 组合两段航班，生成中转方案
+                for (FlightVO firstFlight : firstLegFlights) {
+                    for (FlightVO secondFlight : secondLegFlights) {
+                        // 计算中转时间（分钟）
+                        int transferTime = calculateTransferTime(firstFlight, secondFlight);
+                        
+                        // 中转时间必须在60分钟到480分钟（8小时）之间
+                        if (transferTime < 60 || transferTime > 480) {
+                            continue;
+                        }
+                        
+                        // 创建中转航班方案
+                        TransferFlightVO transferFlight = buildTransferFlightVO(
+                                firstFlight, secondFlight, transferCity, transferTime);
+                        transferFlights.add(transferFlight);
+                    }
+                }
+            }
+            
+            // 按推荐指数和总价格排序
+            transferFlights.sort((a, b) -> {
+                // 首先按推荐指数降序
+                int recommendCompare = b.getRecommendLevel().compareTo(a.getRecommendLevel());
+                if (recommendCompare != 0) {
+                    return recommendCompare;
+                }
+                // 然后按总价格升序
+                return a.getTotalEconomyPrice().compareTo(b.getTotalEconomyPrice());
+            });
+            
+            // 限制返回数量（最多20个方案）
+            if (transferFlights.size() > 20) {
+                transferFlights = transferFlights.subList(0, 20);
+            }
+            
+            log.info("找到 {} 个中转航班方案", transferFlights.size());
+            
+        } catch (Exception e) {
+            log.error("查询中转航班异常", e);
+        }
+        
+        return transferFlights;
+    }
+    
+    /**
+     * 往返航班查询
+     * 查询去程和回程航班，返回两组结果
+     *
+     * @param departureCity 出发城市
+     * @param arrivalCity 到达城市
+     * @param goDate 去程日期
+     * @param returnDate 返程日期
+     * @return 包含去程和回程航班的Map
+     */
+    public Map<String, Object> queryRoundTripFlights(String departureCity, String arrivalCity,
+                                                      LocalDate goDate, LocalDate returnDate) {
+        log.info("查询往返航班：{} -> {}, 去程日期：{}, 返程日期：{}", departureCity, arrivalCity, goDate, returnDate);
+
+        LocalDate today = LocalDate.now();
+        if (goDate.isBefore(today)) {
+            throw new BusinessException("去程日期不能早于今天");
+        }
+        if (returnDate.isBefore(goDate)) {
+            throw new BusinessException("返程日期不能早于去程日期");
+        }
+        if (returnDate.isAfter(today.plusMonths(1))) {
+            throw new BusinessException("最多只能查询一个月内的航班");
+        }
+
+        // 查询去程航班
+        List<FlightVO> goFlights = queryDirectFlights(departureCity, arrivalCity, goDate);
+        // 价格区间筛选
+        goFlights = filterByPriceRange(goFlights, null, null);
+
+        // 查询回程航班（出发和到达互换）
+        List<FlightVO> returnFlights = queryDirectFlights(arrivalCity, departureCity, returnDate);
+        returnFlights = filterByPriceRange(returnFlights, null, null);
+
+        Map<String, Object> result = new HashMap<>();
+        result.put("goFlights", goFlights);
+        result.put("returnFlights", returnFlights);
+        result.put("goDate", goDate);
+        result.put("returnDate", returnDate);
+        result.put("departureCity", departureCity);
+        result.put("arrivalCity", arrivalCity);
+
+        return result;
+    }
+
+    /**
+     * 按价格区间过滤航班列表
+     *
+     * @param flights 航班列表
+     * @param minPrice 最低价格
+     * @param maxPrice 最高价格
+     * @return 过滤后的航班列表
+     */
+    private List<FlightVO> filterByPriceRange(List<FlightVO> flights, BigDecimal minPrice, BigDecimal maxPrice) {
+        if (minPrice == null && maxPrice == null) {
+            return flights;
+        }
+        return flights.stream()
+                .filter(vo -> {
+                    BigDecimal price = vo.getEconomyPrice();
+                    if (price == null) return false;
+                    if (minPrice != null && price.compareTo(minPrice) < 0) return false;
+                    if (maxPrice != null && price.compareTo(maxPrice) > 0) return false;
+                    return true;
+                })
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * 查询直飞航班
+     * 注意：必须按 flight_date 精确匹配，否则会把其他日期的航班误当成同一天的中转/往返候选。
+     *
+     * @param departureCity 出发城市
+     * @param arrivalCity 到达城市
+     * @param flightDate 航班日期
+     * @return 直飞航班列表
+     */
+    private List<FlightVO> queryDirectFlights(String departureCity, String arrivalCity, LocalDate flightDate) {
+        LambdaQueryWrapper<Flight> wrapper = new LambdaQueryWrapper<>();
+        wrapper.like(Flight::getDepartureCity, departureCity)
+               .like(Flight::getArrivalCity, arrivalCity)
+               .eq(Flight::getFlightDate, flightDate)
+               .eq(Flight::getStatus, 1)
+               .orderByAsc(Flight::getDepartureTime);
+
+        List<Flight> flights = this.list(wrapper);
+
+        return flights.stream()
+                .map(flight -> convertToVOWithTargetDate(flight, flightDate))
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * 查询某条航线下的全部可用航班（仅按出发城市、到达城市、状态过滤，不限 flight_date）。
+     * 专用于中转算法：当前数据库每对城市的航班日期非常稀疏，
+     * 如果第一段、第二段都严格按用户选定日期过滤，几乎无法撮合出中转方案。
+     * 因此这里把"航班"视为该航线的可飞模板，由 convertToVOWithTargetDate 把展示日期统一改成用户选定日期。
+     *
+     * @param departureCity 出发城市
+     * @param arrivalCity 到达城市
+     * @param targetDate 用户选定的出发日期（仅用于设置展示日期与查询动态价格）
+     * @return 该航线下可用航班列表（已转换为 VO，flightDate 已统一为 targetDate）
+     */
+    private List<FlightVO> queryRouteFlights(String departureCity, String arrivalCity, LocalDate targetDate) {
+        LambdaQueryWrapper<Flight> wrapper = new LambdaQueryWrapper<>();
+        wrapper.like(Flight::getDepartureCity, departureCity)
+               .like(Flight::getArrivalCity, arrivalCity)
+               .eq(Flight::getStatus, 1)
+               .orderByAsc(Flight::getDepartureTime);
+
+        List<Flight> flights = this.list(wrapper);
+
+        return flights.stream()
+                .map(flight -> convertToVOWithTargetDate(flight, targetDate))
+                .collect(Collectors.toList());
+    }
+    
+    /**
+     * 计算中转时间（分钟）
+     *
+     * @param firstFlight 第一段航班
+     * @param secondFlight 第二段航班
+     * @return 中转时间（分钟）
+     */
+    private int calculateTransferTime(FlightVO firstFlight, FlightVO secondFlight) {
+        // 第一段到达时间
+        LocalTime firstArrival = firstFlight.getArrivalTime();
+        // 第二段出发时间
+        LocalTime secondDeparture = secondFlight.getDepartureTime();
+        
+        // 计算时间差（分钟）
+        long minutes = java.time.temporal.ChronoUnit.MINUTES.between(firstArrival, secondDeparture);
+        
+        // 如果是负数，说明第二段航班在第二天，加上一天的分钟数
+        if (minutes < 0) {
+            minutes += 24 * 60;
+        }
+        
+        return (int) minutes;
+    }
+    
+    /**
+     * 构建中转航班VO
+     *
+     * @param firstFlight 第一段航班
+     * @param secondFlight 第二段航班
+     * @param transferCity 中转城市
+     * @param transferTime 中转时间（分钟）
+     * @return 中转航班VO
+     */
+    private TransferFlightVO buildTransferFlightVO(FlightVO firstFlight, FlightVO secondFlight, 
+                                                    String transferCity, int transferTime) {
+        TransferFlightVO transferFlight = new TransferFlightVO();
+        transferFlight.setFirstFlight(firstFlight);
+        transferFlight.setSecondFlight(secondFlight);
+        transferFlight.setTransferCity(transferCity);
+        transferFlight.setTransferTime(transferTime);
+        transferFlight.setFlightDate(firstFlight.getFlightDate());
+        transferFlight.setDepartureCity(firstFlight.getDepartureCity());
+        transferFlight.setArrivalCity(secondFlight.getArrivalCity());
+        
+        // 计算总价格
+        BigDecimal totalEconomy = firstFlight.getEconomyPrice().add(secondFlight.getEconomyPrice());
+        BigDecimal totalBusiness = firstFlight.getBusinessPrice().add(secondFlight.getBusinessPrice());
+        BigDecimal totalFirst = firstFlight.getFirstPrice().add(secondFlight.getFirstPrice());
+        
+        transferFlight.setTotalEconomyPrice(totalEconomy);
+        transferFlight.setTotalBusinessPrice(totalBusiness);
+        transferFlight.setTotalFirstPrice(totalFirst);
+        
+        // 计算总行程时间
+        int totalTravelTime = calculateTotalTravelTime(firstFlight, secondFlight);
+        transferFlight.setTotalTravelTime(totalTravelTime);
+        
+        // 计算推荐指数和理由
+        calculateRecommendation(transferFlight, transferTime);
+        
+        return transferFlight;
+    }
+    
+    /**
+     * 计算总行程时间（分钟）
+     *
+     * @param firstFlight 第一段航班
+     * @param secondFlight 第二段航班
+     * @return 总行程时间（分钟）
+     */
+    private int calculateTotalTravelTime(FlightVO firstFlight, FlightVO secondFlight) {
+        // 第一段出发时间
+        LocalTime firstDeparture = firstFlight.getDepartureTime();
+        // 第二段到达时间
+        LocalTime secondArrival = secondFlight.getArrivalTime();
+        
+        long minutes = java.time.temporal.ChronoUnit.MINUTES.between(firstDeparture, secondArrival);
+        
+        // 如果是负数，说明第二天到达
+        if (minutes < 0) {
+            minutes += 24 * 60;
+        }
+        
+        return (int) minutes;
+    }
+    
+    /**
+     * 计算推荐指数和理由
+     *
+     * @param transferFlight 中转航班
+     * @param transferTime 中转时间
+     */
+    private void calculateRecommendation(TransferFlightVO transferFlight, int transferTime) {
+        int recommendLevel = 3; // 默认3星
+        String recommendReason = "";
+        
+        // 根据中转时间评估
+        if (transferTime >= 90 && transferTime <= 180) {
+            // 1.5-3小时中转，最佳
+            recommendLevel = 5;
+            recommendReason = "中转时间合理，推荐";
+        } else if (transferTime >= 60 && transferTime < 90) {
+            // 1-1.5小时中转，较紧张
+            recommendLevel = 4;
+            recommendReason = "中转时间较紧凑，请注意时间";
+        } else if (transferTime > 180 && transferTime <= 300) {
+            // 3-5小时中转，较长
+            recommendLevel = 3;
+            recommendReason = "中转时间较长，可在机场休息";
+        } else {
+            // 其他情况
+            recommendLevel = 2;
+            recommendReason = "中转时间不太理想";
+        }
+        
+        // 根据总价格调整
+        BigDecimal totalEconomy = transferFlight.getTotalEconomyPrice();
+        if (totalEconomy.compareTo(new BigDecimal("1000")) < 0) {
+            recommendLevel = Math.min(5, recommendLevel + 1);
+            recommendReason += "，价格优惠";
+        }
+        
+        transferFlight.setRecommendLevel(recommendLevel);
+        transferFlight.setRecommendReason(recommendReason);
     }
 }

@@ -6,6 +6,7 @@ import com.flightbooking.common.entity.Flight;
 import com.flightbooking.common.result.PageResult;
 import com.flightbooking.common.result.Result;
 import com.flightbooking.common.vo.FlightVO;
+import com.flightbooking.common.vo.TransferFlightVO;
 import com.flightbooking.flight.scheduler.FlightDateScheduler;
 import com.flightbooking.flight.service.FlightService;
 import io.swagger.annotations.Api;
@@ -16,8 +17,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 航班管理控制器
@@ -247,6 +250,57 @@ public class FlightController {
             return Result.success("航班日期更新任务已执行");
         } catch (Exception e) {
             return Result.error("航班日期更新失败：" + e.getMessage());
+        }
+    }
+    
+    /**
+     * 查询中转航班
+     * 当没有直飞航班时，智能推荐中转方案
+     *
+     * @param departureCity 出发城市
+     * @param arrivalCity 到达城市
+     * @param flightDate 航班日期
+     * @return 中转航班列表
+     */
+    @GetMapping("/transfer")
+    @ApiOperation("查询中转航班")
+    public Result<List<TransferFlightVO>> queryTransferFlights(
+            @ApiParam("出发城市") @RequestParam String departureCity,
+            @ApiParam("到达城市") @RequestParam String arrivalCity,
+            @ApiParam("航班日期") @RequestParam String flightDate) {
+        try {
+            LocalDate date = LocalDate.parse(flightDate);
+            List<TransferFlightVO> transferFlights = flightService.findTransferFlights(departureCity, arrivalCity, date);
+            return Result.success(transferFlights);
+        } catch (Exception e) {
+            return Result.error("查询中转航班失败：" + e.getMessage());
+        }
+    }
+
+    /**
+     * 查询往返航班
+     * 同时查询去程和回程航班信息
+     *
+     * @param departureCity 出发城市
+     * @param arrivalCity 到达城市
+     * @param goDate 去程日期
+     * @param returnDate 返程日期
+     * @return 包含去程和回程航班的Map
+     */
+    @GetMapping("/roundTrip")
+    @ApiOperation("查询往返航班")
+    public Result<Map<String, Object>> queryRoundTripFlights(
+            @ApiParam("出发城市") @RequestParam String departureCity,
+            @ApiParam("到达城市") @RequestParam String arrivalCity,
+            @ApiParam("去程日期") @RequestParam String goDate,
+            @ApiParam("返程日期") @RequestParam String returnDate) {
+        try {
+            LocalDate go = LocalDate.parse(goDate);
+            LocalDate ret = LocalDate.parse(returnDate);
+            Map<String, Object> result = flightService.queryRoundTripFlights(departureCity, arrivalCity, go, ret);
+            return Result.success(result);
+        } catch (Exception e) {
+            return Result.error("查询往返航班失败：" + e.getMessage());
         }
     }
 }

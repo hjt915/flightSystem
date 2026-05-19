@@ -48,6 +48,24 @@ eureka:
   instance:
     prefer-ip-address: true
     instance-id: ${spring.application.name}:${server.port}
+    metadata-map:
+      management.context-path: /actuator
+
+# Spring Boot Admin 客户端配置（监控大屏）
+spring.boot.admin.client:
+  url: http://localhost:8761
+  instance:
+    prefer-ip: true
+
+# Actuator 端点配置
+management:
+  endpoints:
+    web:
+      exposure:
+        include: "*"
+  endpoint:
+    health:
+      show-details: always
 
 # 日志配置
 logging:

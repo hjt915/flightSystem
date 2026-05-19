@@ -48,6 +48,13 @@
             <artifactId>spring-boot-starter-actuator</artifactId>
         </dependency>
 
+        <!-- Spring Boot Admin Client - 接入监控大屏 -->
+        <dependency>
+            <groupId>de.codecentric</groupId>
+            <artifactId>spring-boot-admin-starter-client</artifactId>
+            <version>2.7.16</version>
+        </dependency>
+
         <!-- 公共模块 -->
         <dependency>
             <groupId>com.flightbooking</groupId>
